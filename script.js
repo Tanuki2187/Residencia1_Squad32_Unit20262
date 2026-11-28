@@ -69,7 +69,7 @@ var nomesDasUnidades = { 'Unidade 1': 'Jardim Europa', 'Unidade 2': 'Horizonte J
 function porId(id) { return document.getElementById(id); }
 
 // 16/11/2026 — Uniformiza textos para buscas sem distinção entre acentos e maiúsculas.
-function normalizar(texto) { return String(texto || '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function normalizar(texto) { return String(texto || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 // 16/11/2026 — Obtém a data local no formato aceito pelos campos de data.
 function hojeISO(data) {
@@ -350,7 +350,7 @@ function salvarConfiguracoes(perfil, tema) {
 function restaurarDados(tipo) {
   if(!['salas','conveniencia'].includes(tipo))throw new Error('Categoria de restauração inválida.');
   var armazenamento=tipo==='salas'?localStorage:sessionStorage;
-  var chaves=tipo==='salas'?salasIniciais.map(s=>'attento.sala.'+s.id):[chaveConveniencia];
+  var chaves=tipo==='salas'?salasIniciais.map(s=>'attento.sala.'+s.id).concat(chaveAgenda):[chaveConveniencia]; // 23/11/2026 — Restaurar salas também volta o calendário à grade padrão.
   var anteriores=chaves.map(chave=>[chave,armazenamento.getItem(chave)]);
   try {chaves.forEach(chave=>armazenamento.removeItem(chave));}
   catch(erro){anteriores.forEach(([chave,valor])=>{try{if(valor!==null)armazenamento.setItem(chave,valor);}catch{}});throw erro;}
@@ -363,7 +363,7 @@ function gerarTextoChamado(dados, usuario, data) {
   if(!assunto||assunto.length>120)throw new Error('Informe um assunto com até 120 caracteres.');
   if(!descricao||descricao.length>3000)throw new Error('Descreva o problema em até 3.000 caracteres.');
   if(!categorias.includes(dados.categoria))throw new Error('Selecione uma categoria válida.');
-  return ['ATTENTO — SOLICITAÇÃO DE SUPORTE TÉCNICO','Gerado em: '+(data||new Date()).toLocaleString('pt-BR'),'Solicitante: '+usuario.nome,'Categoria: '+dados.categoria,'Assunto: '+assunto,'','Descrição:',descricao,'','Arquivo gerado localmente. Encaminhe este arquivo à equipe de suporte.'].join('\r\n');
+  return ['ATTENTO — SOLICITAÇÃO DE SUPORTE TÉCNICO','Gerado em: '+(data||new Date()).toLocaleString('pt-BR'),'Solicitante: '+usuario.nome,'Categoria: '+dados.categoria,'Assunto: '+assunto,'','Descrição:',descricao,'','Arquivo gerado localmente. Encaminhe este arquivo à equipe de suporte.'] .join('\n') ;
 }
 
 // 16/11/2026 — Solicita descarte de alterações antes de fechar um formulário modificado.
@@ -518,7 +518,7 @@ function iniciarConfiguracoes() {
   // 16/11/2026 — Confirma a restauração isolada e recarrega os módulos com os dados iniciais.
   async function restaurar(tipo,origem){
     if(estado()!==snapshot||fotoProcessando){if(!await confirmarDescarte())return;preparar();}
-    var descricao=tipo==='salas'?'Os nomes, unidades, status, profissionais e horários editados das salas serão substituídos pelos valores iniciais.':'Os produtos, estoques e consumos da sessão serão substituídos pelos valores iniciais.';
+    var descricao=tipo==='salas'?'Os nomes, unidades, status, profissionais e horários editados das salas, além das reservas do calendário, serão substituídos pelos valores iniciais.':'Os produtos, estoques e consumos da sessão serão substituídos pelos valores iniciais.';
     if(!await confirmarAcao(descricao+' A página será recarregada.',origem,{titulo:'Restaurar '+(tipo==='salas'?'salas':'Conveniência'),acao:'Restaurar'}))return;
     try{restaurarDados(tipo);}catch{mostrarErro('erroConfiguracoes','Não foi possível restaurar os dados. Verifique o armazenamento do navegador e tente novamente.');return;}
     porId('resultadoRestauracao').textContent='Dados restaurados. Recarregando a página…';
@@ -539,7 +539,7 @@ function iniciarConfiguracoes() {
     catch(erro){mostrarErro('erroSuporte',erro.message);return;}
     var url;
     try{
-      url=URL.createObjectURL(new Blob(['\uFEFF'+texto],{type:'text/plain;charset=utf-8'}));
+      url=URL.createObjectURL(new Blob(['﻿'+texto],{type:'text/plain;charset=utf-8'}));
       var link=document.createElement('a');link.href=url;link.download='chamado-attento-'+hojeISO(agora)+'-'+String(agora.getHours()).padStart(2,'0')+String(agora.getMinutes()).padStart(2,'0')+String(agora.getSeconds()).padStart(2,'0')+'.txt';document.body.appendChild(link);link.click();link.remove();
     }catch{mostrarErro('erroSuporte','Não foi possível gerar o arquivo. Tente novamente.');return;}
     finally{if(url)setTimeout(()=>URL.revokeObjectURL(url),1000);}
@@ -595,6 +595,16 @@ function iniciarUnidades() {
    16/11/2026 — DASHBOARD
 ========================================================== */
 
+// Formata o horário com contexto explícito conforme o status da sala.
+function formatarHorarioContextual(sala) {
+  var h = (sala.horario || '').trim();
+  if (sala.status === 'Ocupada') return h ? 'Em uso: ' + h : 'Em uso no momento';
+  if (sala.status === 'Reservada') return h ? 'Reservada para ' + h : 'Reservada';
+  if (sala.status === 'Indisponível') return h || 'Indisponível';
+  if (!h) return 'Livre • Sem horário definido';
+  return /^pr[oó]xima/i.test(h) ? 'Livre • ' + h : 'Livre • ' + h;
+}
+
 // 16/11/2026 — Calcula os indicadores do dashboard a partir das fontes compartilhadas.
 function resumirOperacao(salas, pagamentos, conveniencia) {
   return {
@@ -625,7 +635,9 @@ function iniciarDashboard() {
     var agenda=porId('agendaDashboard');agenda.replaceChildren();
     ordenarLista(salas,'unidade',{unidade:s=>nomeUnidade(s.unidade)+' '+s.nome}).forEach(sala=>{
       var item=document.createElement('div');item.className='agenda-item';
-      item.innerHTML=`<span class="room fw-bold">${escapar(sala.nome)}</span><span class="unit">${escapar(nomeUnidade(sala.unidade))}</span><span class="status-pill status-${normalizar(sala.status)}">${escapar(sala.status)}</span><span class="time">${escapar(sala.horario||'Sem horário definido')}</span><span class="doctor">${escapar(sala.profissional||'Sem profissional')}</span>`;
+      var classeProf = sala.profissional ? 'doctor doctor-ativo' : 'doctor doctor-vazio';
+      var classeHorario = sala.status === 'Indisponível' ? 'time time-manutencao' : 'time time-' + normalizar(sala.status);
+      item.innerHTML=`<span class="room fw-bold">${escapar(sala.nome)}</span><span class="unit"><span class="meta-ico" aria-hidden="true">📍</span>${escapar(nomeUnidade(sala.unidade))}</span><span class="status-pill status-${normalizar(sala.status)}">${escapar(sala.status)}</span><span class="${classeHorario}"><span class="meta-ico" aria-hidden="true">${sala.status === 'Indisponível' ? '🔧' : '🕒'}</span>${escapar(formatarHorarioContextual(sala))}</span><span class="${classeProf}"><span class="meta-ico" aria-hidden="true">👤</span>${escapar(sala.profissional||'Sem profissional')}</span>`;
       agenda.appendChild(item);
     });
     var lista=porId('pendenciasDashboard');lista.replaceChildren();
@@ -651,18 +663,286 @@ function iniciarDashboard() {
    16/11/2026 — SALAS
 ========================================================== */
 
+/* ---------- 23/11/2026 — CALENDÁRIO SEMANAL DAS SALAS ---------- */
+
+// 23/11/2026 — Chave das reservas adicionadas e removidas pelo usuário no calendário.
+var chaveAgenda = 'attento.agenda.v1';
+
+// 23/11/2026 — Grade fixa que se repete toda semana (dia: 1 = segunda ... 6 = sábado).
+var agendaSemanalPadrao = [
+  { salaId: "01", dia: 1, inicio: "08:00", fim: "12:00", profissional: "Dr. Carlos Silva" },
+  { salaId: "01", dia: 1, inicio: "15:00", fim: "18:00", profissional: "Dra. Ana Souza" },
+  { salaId: "01", dia: 3, inicio: "08:00", fim: "12:00", profissional: "Dr. Carlos Silva" },
+  { salaId: "01", dia: 4, inicio: "15:00", fim: "18:00", profissional: "Dr. Felipe Alves" },
+  { salaId: "02", dia: 2, inicio: "15:00", fim: "18:00", profissional: "Dr. Felipe Alves" },
+  { salaId: "02", dia: 5, inicio: "09:00", fim: "12:00", profissional: "Dra. Ana Souza" },
+  { salaId: "03", dia: 1, inicio: "10:00", fim: "14:00", profissional: "Dra. Mariana Costa" },
+  { salaId: "03", dia: 3, inicio: "15:00", fim: "18:00", profissional: "Dra. Mariana Costa" },
+  { salaId: "03", dia: 5, inicio: "15:00", fim: "18:00", profissional: "Dr. Roberto Lima" },
+  { salaId: "04", dia: 1, inicio: "08:00", fim: "12:00", profissional: "Dr. João Pereira" },
+  { salaId: "04", dia: 2, inicio: "15:00", fim: "18:00", profissional: "Dr. Roberto Lima" },
+  { salaId: "04", dia: 4, inicio: "08:00", fim: "12:00", profissional: "Dr. João Pereira" },
+  { salaId: "05", dia: 3, inicio: "15:00", fim: "18:00", profissional: "Dra. Ana Souza" },
+  { salaId: "05", dia: 6, inicio: "08:00", fim: "12:00", profissional: "Dr. João Pereira" },
+  { salaId: "07", dia: 4, inicio: "15:00", fim: "18:00", profissional: "Dra. Mariana Costa" },
+  { salaId: "08", dia: 2, inicio: "08:00", fim: "11:00", profissional: "Dr. Carlos Silva" },
+  { salaId: "08", dia: 5, inicio: "15:00", fim: "18:00", profissional: "Dr. Felipe Alves" }
+];
+
+// 23/11/2026 — Abreviações dos dias usadas no calendário e nos cards.
+var diasDaSemana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+// 23/11/2026 — Converte "AAAA-MM-DD" em data local (sem deslocamento de fuso).
+function isoParaData(iso) { var p = String(iso).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+
+// 23/11/2026 — Soma dias a uma data ISO e devolve outra data ISO.
+function somarDiasISO(iso, dias) { var d = isoParaData(iso); d.setDate(d.getDate() + dias); return hojeISO(d); }
+
+// 23/11/2026 — Devolve a segunda-feira (ISO) da semana da data informada.
+function inicioDaSemana(iso) { iso = iso || hojeISO(); var dia = isoParaData(iso).getDay(); return somarDiasISO(iso, dia === 0 ? -6 : 1 - dia); }
+
+// 23/11/2026 — Rótulo curto do dia: "Seg 23/11".
+function rotuloDia(iso) { return diasDaSemana[isoParaData(iso).getDay()] + ' ' + dataBR(iso).slice(0, 5); }
+
+// 23/11/2026 — Lê as reservas adicionadas e as removidas pelo usuário.
+function carregarAgenda() {
+  try {
+    var salvo = JSON.parse(localStorage.getItem(chaveAgenda));
+    if (salvo && Array.isArray(salvo.adicionadas) && Array.isArray(salvo.removidas)) return salvo;
+  } catch { /* Usa só a grade padrão. */ }
+  return {adicionadas: [], removidas: []};
+}
+
+// 23/11/2026 — Grava as alterações do calendário e informa se funcionou.
+function salvarAgenda(agenda) {
+  try { localStorage.setItem(chaveAgenda, JSON.stringify({adicionadas: agenda.adicionadas, removidas: agenda.removidas})); return true; }
+  catch { return false; }
+}
+
+// 23/11/2026 — Reservas de segunda a sábado da semana: grade padrão + adicionadas − removidas.
+function reservasDaSemana(segunda, agenda) {
+  agenda = agenda || carregarAgenda();
+  var sabado = somarDiasISO(segunda, 5), lista = [];
+  agendaSemanalPadrao.forEach(r => {
+    var data = somarDiasISO(segunda, r.dia - 1), id = 'p-' + r.salaId + '-' + data + '-' + r.inicio;
+    if (!agenda.removidas.includes(id)) lista.push({id, salaId: r.salaId, data, inicio: r.inicio, fim: r.fim, profissional: r.profissional});
+  });
+  agenda.adicionadas.forEach(r => { if (r.data >= segunda && r.data <= sabado) lista.push(Object.assign({}, r)); });
+  return lista.sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
+}
+
+// 23/11/2026 — Valida uma nova reserva e impede choque de horário na sala ou com o mesmo profissional.
+function validarReserva(reserva, existentes, salas) {
+  var sala = salas.find(s => s.id === reserva.salaId);
+  if (!sala) throw new Error('Escolha uma sala.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(reserva.data || '')) throw new Error('Informe o dia da reserva.');
+  if (isoParaData(reserva.data).getDay() === 0) throw new Error('As salas funcionam de segunda a sábado. Escolha outro dia.');
+  if (!/^\d{2}:\d{2}$/.test(reserva.inicio || '') || !/^\d{2}:\d{2}$/.test(reserva.fim || '')) throw new Error('Informe o horário de início e de fim.');
+  if (reserva.inicio >= reserva.fim) throw new Error('O horário de fim deve ser depois do horário de início.');
+  var nome = String(reserva.profissional || '').trim().replace(/\s+/g, ' ');
+  if (!nome) throw new Error('Informe o profissional que vai usar a sala.');
+  if (nome.length > 80) throw new Error('O nome do profissional deve ter até 80 caracteres.');
+  var choque = existentes.find(r => r.data === reserva.data && r.inicio < reserva.fim && reserva.inicio < r.fim && (r.salaId === sala.id || normalizar(r.profissional) === normalizar(nome)));
+  if (choque) {
+    var salaChoque = salas.find(s => s.id === choque.salaId);
+    throw new Error(choque.salaId === sala.id
+      ? 'A sala ' + sala.nome + ' já está com ' + choque.profissional + ' das ' + choque.inicio + ' às ' + choque.fim + ' nesse dia.'
+      : choque.profissional + ' já está na sala ' + (salaChoque ? salaChoque.nome : '') + ' das ' + choque.inicio + ' às ' + choque.fim + ' nesse dia.');
+  }
+  return {salaId: sala.id, data: reserva.data, inicio: reserva.inicio, fim: reserva.fim, profissional: nome};
+}
+
+// 23/11/2026 — Iniciais do profissional sem o título: "Dra. Ana Souza" → "AS".
+function iniciaisProfissional(nome) {
+  var partes = String(nome || '').trim().replace(/^(dra?|profa?|sra?)\.?\s+/i, '').split(/\s+/).filter(Boolean);
+  if (!partes.length) return '?';
+  return (Array.from(partes[0])[0] + (partes.length > 1 ? Array.from(partes[partes.length - 1])[0] : '')).toLocaleUpperCase('pt-BR');
+}
+
+// 23/11/2026 — Escolhe sempre a mesma cor (0 a 5) para o mesmo profissional, no card e no calendário.
+// Os profissionais da grade padrão recebem cores diferentes entre si; nomes novos usam um cálculo pelo nome.
+function corProfissional(nome) {
+  var n = normalizar(nome), conhecidos = Array.from(new Set(agendaSemanalPadrao.map(r => normalizar(r.profissional))));
+  if (conhecidos.includes(n)) return conhecidos.indexOf(n) % 6;
+  var soma = 0;
+  for (var i = 0; i < n.length; i++) soma = (soma * 31 + n.charCodeAt(i)) % 9973;
+  return soma % 6;
+}
+
+// 23/11/2026 — Controla o diálogo do calendário: semanas, filtros, grade, nova reserva e remoção.
+function iniciarCalendarioSalas(salas) {
+  var dialogo = porId('dialogCalendarioSalas');
+  if (!dialogo) return {abrir() {}};
+  var form = porId('formReserva'), campos = form.elements;
+  var semana = inicioDaSemana(), destaque = null;
+
+  // 23/11/2026 — Salas da unidade escolhida no calendário, na ordem unidade → nome.
+  function salasVisiveis() {
+    var unidade = porId('calendarioUnidade').value;
+    return ordenarLista(salas.filter(s => unidade === 'todas' || s.unidade === unidade), 'unidade', {unidade: s => s.unidade + ' ' + s.nome});
+  }
+
+  // 23/11/2026 — Verifica se a reserva cruza a faixa de horário escolhida no filtro.
+  function dentroDaFaixa(r) {
+    var faixa = porId('calendarioHorario').value;
+    if (faixa === 'todos') return true;
+    var [ini, fim] = faixa.split('-');
+    return r.inicio < fim && ini < r.fim;
+  }
+
+  // 23/11/2026 — Bloco de uma reserva na grade: horário, profissional e botão de remover.
+  function criarBlocoReserva(r, sala) {
+    var bloco = document.createElement('div');
+    bloco.className = 'cal-reserva cor-prof-' + corProfissional(r.profissional);
+    bloco.innerHTML = `<span class="cal-reserva-hora">${escapar(r.inicio)} – ${escapar(r.fim)}</span><span class="cal-reserva-prof"><span class="prof-avatar prof-avatar-mini" aria-hidden="true">${escapar(iniciaisProfissional(r.profissional))}</span><span>${escapar(r.profissional)}</span></span>`;
+    var remover = document.createElement('button');
+    remover.type = 'button'; remover.className = 'cal-reserva-remover'; remover.textContent = '×'; remover.title = 'Remover reserva';
+    remover.setAttribute('aria-label', 'Remover reserva de ' + r.profissional + ', ' + rotuloDia(r.data) + ', ' + r.inicio + ' às ' + r.fim);
+    remover.addEventListener('click', () => removerReserva(r, sala, remover));
+    bloco.appendChild(remover);
+    return bloco;
+  }
+
+  // 23/11/2026 — Redesenha cabeçalho, linhas das salas e o resumo da semana exibida.
+  function desenhar() {
+    var hoje = hojeISO(), dias = [0, 1, 2, 3, 4, 5].map(i => somarDiasISO(semana, i));
+    var visiveis = salasVisiveis(), reservas = reservasDaSemana(semana).filter(dentroDaFaixa);
+    porId('periodoCalendario').textContent = 'Semana de ' + dataBR(dias[0]) + ' a ' + dataBR(dias[5]) + (semana === inicioDaSemana() ? ' • semana atual' : '');
+
+    var cabecalho = porId('cabecalhoCalendario'); cabecalho.replaceChildren();
+    var thSala = document.createElement('th'); thSala.scope = 'col'; thSala.className = 'cal-col-sala'; thSala.textContent = 'Sala'; cabecalho.appendChild(thSala);
+    dias.forEach(d => {
+      var th = document.createElement('th'); th.scope = 'col'; if (d === hoje) th.className = 'coluna-hoje';
+      th.innerHTML = `<span class="cal-dia-nome">${diasDaSemana[isoParaData(d).getDay()]}</span><span class="cal-dia-data">${dataBR(d).slice(0, 5)}</span>${d === hoje ? '<span class="cal-hoje-tag">Hoje</span>' : ''}`;
+      cabecalho.appendChild(th);
+    });
+
+    var corpo = porId('corpoCalendario'); corpo.replaceChildren();
+    visiveis.forEach(sala => {
+      var tr = document.createElement('tr'); if (sala.id === destaque) tr.className = 'linha-destacada';
+      var th = document.createElement('th'); th.scope = 'row';
+      th.innerHTML = `<span class="cal-sala-nome">${escapar(sala.nome)}</span><span class="cal-sala-unidade">${escapar(nomeUnidade(sala.unidade))}</span>${sala.status === 'Indisponível' ? '<span class="cal-sala-alerta">Indisponível</span>' : ''}`;
+      tr.appendChild(th);
+      dias.forEach(d => {
+        var td = document.createElement('td'); if (d === hoje) td.className = 'coluna-hoje';
+        var doDia = reservas.filter(r => r.salaId === sala.id && r.data === d);
+        if (doDia.length) doDia.forEach(r => td.appendChild(criarBlocoReserva(r, sala)));
+        else td.innerHTML = '<span class="cal-livre">Livre</span>';
+        tr.appendChild(td);
+      });
+      corpo.appendChild(tr);
+    });
+
+    var naGrade = reservas.filter(r => visiveis.some(s => s.id === r.salaId));
+    var profissionais = new Set(naGrade.map(r => normalizar(r.profissional))).size;
+    var faixa = porId('calendarioHorario');
+    porId('resumoCalendario').textContent = naGrade.length + (naGrade.length === 1 ? ' reserva' : ' reservas') + ' • ' + profissionais + (profissionais === 1 ? ' profissional' : ' profissionais') + (faixa.value !== 'todos' ? ' no horário ' + faixa.selectedOptions[0].textContent : '') + ' nesta semana.';
+  }
+
+  // 23/11/2026 — Lista as salas no formulário (agrupadas por unidade), mantendo a escolha atual.
+  function preencherSalasFormulario() {
+    var atual = campos.sala.value; campos.sala.replaceChildren();
+    ['Unidade 1', 'Unidade 2'].forEach(unidade => {
+      var grupo = document.createElement('optgroup'); grupo.label = nomeUnidade(unidade);
+      ordenarLista(salas.filter(s => s.unidade === unidade), 'nome', {nome: 'nome'}).forEach(s => grupo.appendChild(new Option(s.nome, s.id)));
+      if (grupo.children.length) campos.sala.appendChild(grupo);
+    });
+    var visiveis = salasVisiveis();
+    campos.sala.value = salas.some(s => s.id === atual) && (visiveis.some(s => s.id === atual)) ? atual : (visiveis[0] || salas[0]).id;
+  }
+
+  // 23/11/2026 — Sugere um dia da semana exibida (hoje, se estiver nela) quando o campo estiver fora dela.
+  function ajustarDataPadrao() {
+    var sabado = somarDiasISO(semana, 5), atual = campos.data.value, hoje = hojeISO();
+    if (atual >= semana && atual <= sabado) return;
+    campos.data.value = hoje >= semana && hoje <= sabado ? hoje : semana;
+  }
+
+  // 23/11/2026 — Sugestões de nomes para o campo Profissional.
+  function atualizarListaProfissionais() {
+    var nomes = new Map();
+    salas.map(s => s.profissional).concat(agendaSemanalPadrao.map(r => r.profissional), carregarAgenda().adicionadas.map(r => r.profissional), pagamentosIniciais.map(p => p.profissional))
+      .filter(Boolean).forEach(n => { if (!nomes.has(normalizar(n))) nomes.set(normalizar(n), n); });
+    var lista = porId('listaProfissionais'); lista.replaceChildren();
+    Array.from(nomes.values()).sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(n => lista.appendChild(new Option(n)));
+  }
+
+  // 23/11/2026 — Remove uma reserva depois de confirmar (as da grade padrão ficam marcadas como removidas).
+  async function removerReserva(r, sala, origem) {
+    if (!await confirmarAcao('Remover a reserva de ' + r.profissional + ' na sala ' + sala.nome + ' (' + rotuloDia(r.data) + ', ' + r.inicio + ' – ' + r.fim + ')?', origem, {titulo: 'Remover reserva', acao: 'Remover'})) return;
+    var agenda = carregarAgenda();
+    if (r.id.startsWith('p-')) agenda.removidas.push(r.id); else agenda.adicionadas = agenda.adicionadas.filter(a => a.id !== r.id);
+    if (!salvarAgenda(agenda)) { mostrarErro('erroReserva', 'Não foi possível remover. Verifique se o navegador permite o armazenamento local.'); return; }
+    mostrarErro('erroReserva', '');
+    desenhar();
+    porId('avisoReserva').textContent = 'Reserva removida: ' + sala.nome + ', ' + rotuloDia(r.data) + ', ' + r.inicio + ' – ' + r.fim + '.';
+    dialogo.querySelector('.calendario-rolagem').focus();
+  }
+
+  // 23/11/2026 — Abre o calendário na semana atual, já na unidade filtrada na página.
+  function abrir(origem) {
+    semana = inicioDaSemana(); destaque = null;
+    porId('calendarioUnidade').value = porId('filtroUnidade').value;
+    porId('calendarioHorario').value = 'todos';
+    preencherSalasFormulario();
+    campos.data.value = ''; ajustarDataPadrao(); atualizarListaProfissionais();
+    mostrarErro('erroReserva', ''); porId('avisoReserva').textContent = '';
+    desenhar();
+    abrirDialogo(dialogo, origem);
+  }
+
+  // 23/11/2026 — Muda a semana exibida (em dias: -7, +7 ou volta para a atual).
+  function irPara(novaSemana) { semana = novaSemana; desenhar(); ajustarDataPadrao(); }
+  porId('btnSemanaAnterior').addEventListener('click', () => irPara(somarDiasISO(semana, -7)));
+  porId('btnSemanaProxima').addEventListener('click', () => irPara(somarDiasISO(semana, 7)));
+  porId('btnSemanaAtual').addEventListener('click', () => irPara(inicioDaSemana()));
+  porId('calendarioUnidade').addEventListener('change', () => { destaque = null; preencherSalasFormulario(); desenhar(); });
+  porId('calendarioHorario').addEventListener('change', desenhar);
+
+  form.addEventListener('submit', evento => {
+    evento.preventDefault();
+    var agenda = carregarAgenda(), nova;
+    var dados = {salaId: campos.sala.value, data: campos.data.value, inicio: campos.inicio.value, fim: campos.fim.value, profissional: campos.profissional.value};
+    try { nova = validarReserva(dados, reservasDaSemana(inicioDaSemana(/^\d{4}-\d{2}-\d{2}$/.test(dados.data) ? dados.data : hojeISO()), agenda), salas); }
+    catch (erro) { mostrarErro('erroReserva', erro.message); porId('avisoReserva').textContent = ''; return; }
+    nova.id = 'm-' + Date.now().toString(36);
+    agenda.adicionadas.push(nova);
+    if (!salvarAgenda(agenda)) { mostrarErro('erroReserva', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
+    var sala = salas.find(s => s.id === nova.salaId);
+    // Garante que a nova reserva fique visível: semana dela, unidade dela e sem filtro de horário que a esconda.
+    semana = inicioDaSemana(nova.data); destaque = sala.id;
+    if (porId('calendarioUnidade').value !== 'todas' && porId('calendarioUnidade').value !== sala.unidade) porId('calendarioUnidade').value = sala.unidade;
+    if (!dentroDaFaixa(nova)) porId('calendarioHorario').value = 'todos';
+    mostrarErro('erroReserva', ''); campos.profissional.value = '';
+    desenhar(); atualizarListaProfissionais();
+    porId('avisoReserva').textContent = 'Reserva adicionada: ' + sala.nome + ', ' + rotuloDia(nova.data) + ', ' + nova.inicio + ' – ' + nova.fim + ' — ' + nova.profissional + '.';
+  });
+
+  return {abrir};
+}
+
 // 16/11/2026 — Monta os cards, aplica filtros e coordena a edição persistida das salas.
 function iniciarSalas() {
   if (!porId('listaDeSalas')) return;
   var salas = carregarSalas();
   aplicarParametrosFiltros({unidade:'filtroUnidade',status:'filtroStatus'});
   var formulario = porId('formEditarSalas'), campos = formulario.elements, dialogo = porId('dialogEditarSalas');
-  salas.forEach(s => campos.sala.add(new Option(s.nome + ' — ' + nomeUnidade(s.unidade), s.id)));
   ['unidade','status'].forEach(nome => { Array.from(porId(nome === 'unidade' ? 'filtroUnidade' : 'filtroStatus').options).slice(1).forEach(op => campos[nome].add(op.cloneNode(true))); });
   // 16/11/2026 — Identifica a sala escolhida no formulário de edição.
   function selecionada() { return salas.find(s => s.id === campos.sala.value); }
-  // 16/11/2026 — Carrega os dados da sala selecionada e limpa os erros do formulário.
-  function preencher() { var sala = selecionada(); ['nome','unidade','status','profissional','horario'].forEach(k => campos[k].value = sala[k]); mostrarErro('erroEditarSalas', ''); }
+  // 16/11/2026 — Carrega status, profissional e horário da sala escolhida e limpa os erros.
+  function preencherDados() { var sala = selecionada(); ['status','profissional','horario'].forEach(k => campos[k].value = sala ? sala[k] : ''); mostrarErro('erroEditarSalas', ''); }
+  // 16/11/2026 — Lista em "Nome da sala" apenas as salas da unidade escolhida, mantendo a sala atual quando possível.
+  function listarSalasDaUnidade() {
+    var atual = campos.sala.value, lista = ordenarLista(salas.filter(s => s.unidade === campos.unidade.value), 'nome', {nome:'nome'});
+    campos.sala.replaceChildren();
+    lista.forEach(s => campos.sala.add(new Option(s.nome, s.id)));
+    if (!lista.length) { var vazio = new Option('Nenhuma sala nesta unidade', ''); vazio.disabled = true; campos.sala.add(vazio); }
+    campos.sala.value = lista.some(s => s.id === atual) ? atual : (lista[0] ? lista[0].id : '');
+    preencherDados();
+  }
+  // 16/11/2026 — Abre o formulário já na unidade filtrada na página, quando houver uma.
+  function preencher() { if (porId('filtroUnidade').value !== 'todas') campos.unidade.value = porId('filtroUnidade').value; listarSalasDaUnidade(); }
   // 16/11/2026 — Atualiza os cards e a contagem das salas conforme os filtros.
   function atualizar() {
     atualizarUrlFiltros({unidade:'filtroUnidade',status:'filtroStatus'});
@@ -671,16 +951,27 @@ function iniciarSalas() {
     var grade = porId('listaDeSalas'); grade.replaceChildren();
     lista.forEach(sala => {
       var frag = porId('modeloCard').content.cloneNode(true);
+      var statusNorm = normalizar(sala.status);
       frag.querySelector('.card-nome').textContent = sala.nome;
-      frag.querySelector('.card-unidade').textContent = nomeUnidade(sala.unidade);
-      frag.querySelector('.card-status').className = 'card-status status-' + normalizar(sala.status);
+
+      var elUnidade = frag.querySelector('.card-unidade');
+      elUnidade.innerHTML = `<span class="meta-ico" aria-hidden="true">📍</span>${escapar(nomeUnidade(sala.unidade))}`;
+
+      frag.querySelector('.card-status').className = 'card-status status-' + statusNorm;
       frag.querySelector('.texto-status').textContent = sala.status;
-      frag.querySelector('.card-profissional').textContent = sala.profissional || 'Sem profissional';
-      frag.querySelector('.card-horario').textContent = sala.horario || 'Sem horário definido';
+
+      var elProf = frag.querySelector('.card-profissional');
+      elProf.className = 'card-profissional ' + (sala.profissional ? 'prof-ativo' : 'prof-vazio');
+      elProf.innerHTML = `<span class="meta-ico" aria-hidden="true">👤</span>${escapar(sala.profissional || 'Sem profissional')}`;
+
+      var elHorario = frag.querySelector('.card-horario');
+      elHorario.className = 'card-horario horario-' + statusNorm;
+      elHorario.innerHTML = `<span class="meta-ico" aria-hidden="true">${sala.status === 'Indisponível' ? '🔧' : '🕒'}</span>${escapar(formatarHorarioContextual(sala))}`;
+
       frag.querySelector('.card-menu').remove();
       var detalhes = frag.querySelector('.botao-detalhes'); detalhes.dataset.foco = 'sala-' + sala.id;
       detalhes.addEventListener('click', () => {
-        porId('textoDetalhesSala').textContent = [sala.nome,nomeUnidade(sala.unidade),sala.status,sala.profissional || 'Sem profissional',sala.horario || 'Sem horário definido'].join('\n');
+        porId('textoDetalhesSala').textContent = [sala.nome,nomeUnidade(sala.unidade),sala.status,sala.profissional || 'Sem profissional',formatarHorarioContextual(sala)] .join('\n');
         abrirDialogo(porId('dialogDetalhesSala'), detalhes);
       });
       grade.appendChild(frag);
@@ -688,18 +979,23 @@ function iniciarSalas() {
     if (!lista.length) grade.appendChild(porId('modeloVazio').content.cloneNode(true));
     porId('contadorResultados').textContent = textoContagem(lista.length, salas.length, 'salas');
   }
+  // 23/11/2026 — Calendário semanal das salas (botão no topo da página).
+  var calendario = iniciarCalendarioSalas(salas);
+  porId('btnCalendarioSalas').addEventListener('click', evento => calendario.abrir(evento.currentTarget));
   porId('btnEditarSalas').addEventListener('click', evento => { preencher(); abrirDialogo(dialogo, evento.currentTarget); });
-  campos.sala.addEventListener('change', preencher);
+  campos.unidade.addEventListener('change', listarSalasDaUnidade);
+  campos.sala.addEventListener('change', preencherDados);
   porId('btnCancelarEdicaoSala').addEventListener('click', () => dialogo.close('cancelar'));
   formulario.addEventListener('submit', evento => {
     evento.preventDefault();
-    if (!campos.nome.value.trim()) { mostrarErro('erroEditarSalas', 'Informe o nome da sala.'); return; }
-    var sala = selecionada(), alteracoes = {};
-    ['nome','unidade','status','profissional','horario'].forEach(k => alteracoes[k] = campos[k].value.trim());
-    alteracoes._versaoNomes = 1;
+    var sala = selecionada();
+    if (!sala) { mostrarErro('erroEditarSalas', 'Escolha uma sala da unidade selecionada.'); return; }
+    // 16/11/2026 — Nome e unidade não são editados aqui; são mantidos para preservar o registro da sala.
+    var alteracoes = {nome: sala.nome, unidade: sala.unidade, _versaoNomes: 1};
+    ['status','profissional','horario'].forEach(k => alteracoes[k] = campos[k].value.trim());
     try { localStorage.setItem('attento.sala.' + sala.id, JSON.stringify(alteracoes)); }
     catch { mostrarErro('erroEditarSalas', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
-    Object.assign(sala, alteracoes); campos.sala.selectedOptions[0].textContent = sala.nome + ' — ' + nomeUnidade(sala.unidade);
+    Object.assign(sala, alteracoes);
     atualizar(); dialogo.close(); notificar('Sala atualizada.');
   });
   escutarFiltros(['campoBusca','filtroUnidade','filtroStatus','ordenacao'], atualizar);
@@ -742,7 +1038,7 @@ function iniciarFinanceiro() {
   porId('btnLimparFiltros').addEventListener('click', () => { ['campoBusca','dataInicio','dataFim'].forEach(id=>porId(id).value='');porId('filtroUnidade').value='todas';porId('filtroStatus').value='todos';porId('ordenacao').value='data';atualizar(); });
   porId('btnExportar').addEventListener('click', () => {
     var linhas = [['Profissional','Unidade','Sala','Valor','Vencimento','Pagamento','Status']].concat(naTela.map(p=>[p.profissional,nomeUnidade(p.unidade),p.sala,p.valor.toFixed(2).replace('.',','),p.vencimento,p.pagamento || '',p.status]));
-    var conteudo = '\uFEFF' + linhas.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+      var conteudo = '﻿' + linhas.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\n')
     var url = URL.createObjectURL(new Blob([conteudo], {type:'text/csv;charset=utf-8'})); var link=document.createElement('a');link.href=url;link.download='pagamentos.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notificar('Exportação iniciada com os pagamentos filtrados.');
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) atualizar(); });
@@ -899,6 +1195,245 @@ function iniciarConveniencia() {
   atualizar();
 }
 
+// OBSERVAÇÃO (28/11/2026): endereço base da API do Gemini e modelo usado por padrão.
+// O modelo e a chave ficam no config.js. Se o config.js não tiver o modelo, usamos este.
+var CHAT_URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
+var CHAT_MODELO_PADRAO = 'gemini-flash-latest';
+
+// OBSERVAÇÃO (28/11/2026): "instrução do sistema". É um texto que ensina a IA quem ela é e o que pode
+// responder. A pessoa não vê esse texto; ele é enviado junto com cada pergunta.
+var chatInstrucao =
+  'Você é a Maria, assistente virtual do Attento, um portal de gestão de um espaço de atendimento em saúde mental (protótipo acadêmico). ' +
+  'Ajude as pessoas a usar o portal. Páginas: Início (indicadores), Unidades, Salas, Conveniência (produtos, estoque e consumos), ' +
+  'Financeiro (pagamentos, filtros e exportação CSV) e Configurações (tema, nome, foto, restauração de dados e chamado de suporte). ' +
+  'Regras: responda em português do Brasil, de forma curta e clara (no máximo 4 frases), em texto simples, sem markdown e sem asteriscos. ' +
+  'Responda apenas sobre o portal; para outros assuntos, diga gentilmente que só pode ajudar com o Attento. ' +
+  'Você não tem acesso aos dados do sistema, então nunca invente valores, nomes ou números. ' +
+  'Não faça diagnósticos nem dê orientação médica ou psicológica; se a pessoa falar de sofrimento emocional, sugira procurar um profissional ou o CVV (telefone 188). ' +
+  'Peça para a pessoa não informar dados pessoais ou sensíveis de pacientes.';
+
+// OBSERVAÇÃO (28/11/2026): histórico da conversa. A API do Gemini não lembra nada sozinha, então a cada
+// pergunta reenviamos tudo o que já foi dito. Cada item tem o "role" ('user' = pessoa, 'model' = IA) e o texto.
+var chatHistorico = [];
+
+// OBSERVAÇÃO (28/11/2026): carrega o arquivo config.js só quando a pessoa envia a primeira mensagem.
+// Ele cria a variável window.ATTENTO_CONFIG com a chave. Se o arquivo não existir, devolve null.
+function carregarConfigChat() {
+  return new Promise(function (resolve) {
+    if (window.ATTENTO_CONFIG) { resolve(window.ATTENTO_CONFIG); return; } // já carregou antes
+    var script = document.createElement('script');
+    script.src = 'config.js';
+    script.onload = function () { resolve(window.ATTENTO_CONFIG || null); };
+    script.onerror = function () { resolve(null); }; // arquivo não encontrado
+    document.head.appendChild(script);
+  });
+}
+
+// OBSERVAÇÃO (28/11/2026): envia o histórico para o Gemini e devolve o texto da resposta.
+// É "async" porque a internet demora; o "await" espera cada etapa terminar antes de seguir.
+// Se algo der errado, lança um erro (throw) que é tratado no formulário do chat.
+async function perguntarAoGemini(historico) {
+  var config = await carregarConfigChat();
+  if (!config || !config.GEMINI_API_KEY || config.GEMINI_API_KEY.indexOf('COLE') === 0) {
+    throw new Error('SEM_CHAVE'); // config.js não existe ou a chave ainda não foi colocada
+  }
+  var modelo = config.GEMINI_MODELO || CHAT_MODELO_PADRAO;
+
+  // OBSERVAÇÃO (28/11/2026): cancela o pedido se passar de 60 segundos sem resposta.
+  var controle = new AbortController();
+  var limite = setTimeout(function () { controle.abort(); }, 60000);
+
+  try {
+    // OBSERVAÇÃO (28/11/2026): fetch faz o pedido (POST) para a API. A chave vai no cabeçalho x-goog-api-key;
+    // no corpo vão a instrução do sistema e o histórico da conversa.
+    var resposta = await fetch(CHAT_URL_BASE + modelo + ':generateContent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.GEMINI_API_KEY },
+      body: JSON.stringify({ system_instruction: { parts: [{ text: chatInstrucao }] }, contents: historico }),
+      signal: controle.signal
+    });
+    if (!resposta.ok) throw new Error('HTTP_' + resposta.status); // ex.: HTTP_429 = limite gratuito atingido
+
+    // OBSERVAÇÃO (28/11/2026): o texto da IA vem dentro de candidates[0].content.parts.
+    // Juntamos todos os pedaços de texto em uma string só.
+    var dados = await resposta.json();
+    var partes = dados.candidates && dados.candidates[0] && dados.candidates[0].content && dados.candidates[0].content.parts;
+    var texto = partes ? partes.map(function (p) { return p.text || ''; }).join('') : '';
+    if (!texto) throw new Error('RESPOSTA_VAZIA');
+    return texto;
+  } finally {
+    clearTimeout(limite); // desliga o cronômetro de 20 segundos, deu certo ou não
+  }
+}
+
+// OBSERVAÇÃO (28/11/2026): transforma o erro técnico em uma mensagem simples para mostrar no chat.
+function mensagemDeErroChat(erro) {
+  var codigo = erro && erro.message ? erro.message : '';
+  if (codigo === 'SEM_CHAVE') return 'A chave do Gemini ainda não foi configurada. Crie o arquivo config.js.';
+  if (codigo === 'HTTP_400' || codigo === 'HTTP_403') return 'O Gemini recusou a chave. Confira se ela foi copiada corretamente no config.js.';
+  if (codigo === 'HTTP_404') return 'O modelo do Gemini não foi encontrado. Confira o nome do modelo no config.js.';
+  if (codigo === 'HTTP_429') return 'Muitas perguntas em pouco tempo (limite gratuito). Aguarde um minuto e tente de novo.';
+  if (erro && erro.name === 'AbortError') return 'A resposta demorou demais. Tente novamente.';
+  if (erro instanceof TypeError) return 'Não consegui me conectar. Verifique sua internet e tente de novo.';
+  return 'Não consegui responder agora. Tente novamente em instantes.';
+}
+
+// OBSERVAÇÃO (21/11/2026): função principal do chat. Monta o botão, o painel e todos os eventos.
+// Na tela de login ela não faz nada (o return logo abaixo), então o chat só aparece nas telas internas.
+function iniciarChatbot() {
+  if (document.body.classList.contains('pagina-login')) return;
+
+  // OBSERVAÇÃO (21/11/2026): função auxiliar que cria um elemento HTML já com classe e texto,
+  // para não repetir document.createElement várias vezes.
+  function criar(tag, classe, texto) {
+    var el = document.createElement(tag);
+    if (classe) el.className = classe;
+    if (texto) el.textContent = texto;
+    return el;
+  }
+
+  // OBSERVAÇÃO (21/11/2026): ícone de balão de conversa em SVG, desenhado direto no código
+  // (não precisa de biblioteca externa).
+  var iconeChat = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>';
+
+  // OBSERVAÇÃO (21/11/2026): botão redondo flutuante no canto inferior direito, que abre e fecha o chat.
+  var botao = criar('button', 'chat-botao');
+  botao.type = 'button';
+  botao.setAttribute('aria-label', 'Abrir assistente');
+  botao.setAttribute('aria-expanded', 'false');
+  botao.setAttribute('aria-controls', 'chatPainel');
+  botao.innerHTML = iconeChat;
+
+  // OBSERVAÇÃO (21/11/2026): painel do chat. Começa escondido (hidden = true) até o botão ser clicado.
+  var painel = criar('aside', 'chat-painel');
+  painel.id = 'chatPainel';
+  painel.setAttribute('aria-label', 'Maria');
+  painel.hidden = true;
+
+  // OBSERVAÇÃO (21/11/2026): cabeçalho do painel, com o título e o botão × para fechar.
+  var topo = criar('div', 'chat-topo');
+  var titulo = criar('strong', '', 'Maria, Sua Assistente Attento');
+  var fechar = criar('button', 'chat-fechar', '×');
+  fechar.type = 'button';
+  fechar.setAttribute('aria-label', 'Fechar assistente');
+  topo.appendChild(titulo);
+  topo.appendChild(fechar);
+
+  // OBSERVAÇÃO (21/11/2026): área onde as bolhas de mensagem aparecem.
+  // O aria-live faz o leitor de tela avisar quando chega uma resposta nova.
+  var mensagens = criar('div', 'chat-mensagens');
+  mensagens.setAttribute('aria-live', 'polite');
+
+  // OBSERVAÇÃO (21/11/2026): caixa que guarda os botões com as 3 perguntas sugeridas.
+  var sugestoes = criar('div', 'chat-sugestoes');
+    // OBSERVAÇÃO (28/11/2026): 'ocupado' vale true enquanto esperamos a resposta da IA (evita enviar duas vezes);
+  var ocupado = false;
+  var legenda = criar('p', 'chat-sugestoes-titulo', 'Escolha uma pergunta:');
+  sugestoes.appendChild(legenda);
+
+  // OBSERVAÇÃO (21/11/2026): campo de digitação e botão Enviar.
+  // Por enquanto eles só aparecem na tela; o envio é bloqueado mais abaixo.
+  var formulario = criar('form', 'chat-formulario');
+  var campo = criar('input', 'chat-campo');
+  campo.type = 'text';
+  campo.placeholder = 'Digite sua mensagem...';
+  campo.maxLength = 500; //limite de 500 caracteres por mensagem
+  campo.setAttribute('aria-label', 'Digite sua mensagem');
+  var enviar = criar('button', 'chat-enviar', 'Enviar');
+  enviar.type = 'submit';
+  formulario.appendChild(campo);
+  formulario.appendChild(enviar);
+
+  // OBSERVAÇÃO (21/11/2026): adiciona uma bolha de mensagem na tela.
+  // O parâmetro "quem" é 'usuario' (bolha azul à direita) ou 'bot' (bolha branca à esquerda).
+  // No final, rola a conversa para baixo para mostrar a mensagem mais nova.
+  function adicionarMensagem(quem, texto) {
+    var bolha = criar('div', 'chat-bolha chat-bolha-' + quem, texto);
+    mensagens.appendChild(bolha);
+    mensagens.scrollTop = mensagens.scrollHeight;
+    return bolha;
+  }
+
+  // OBSERVAÇÃO (21/11/2026): é o que acontece ao clicar numa pergunta sugerida:
+  // 1) mostra a pergunta como mensagem do usuário; 2) mostra "Digitando...";
+  // 3) depois de 700 ms troca esse texto pela resposta pronta (setTimeout simula o tempo de resposta).
+    function perguntar(item) {
+    if (ocupado) return; // OBSERVAÇÃO (28/11/2026): ignora o clique se a IA ainda estiver respondendo
+    adicionarMensagem('usuario', item.pergunta);
+    // OBSERVAÇÃO (28/11/2026): guarda a pergunta e a resposta pronta no histórico, para o Gemini saber
+    // o assunto caso a pessoa continue a conversa digitando.
+    chatHistorico.push({ role: 'user', parts: [{ text: item.pergunta }] });
+    chatHistorico.push({ role: 'model', parts: [{ text: item.resposta }] });
+  }
+
+  // OBSERVAÇÃO (21/11/2026): mensagem de boas-vindas que já aparece quando o chat é aberto.
+  adicionarMensagem('bot', 'Olá! Eu sou a Maria, a sua assistente da Attento. Escolha uma das perguntas abaixo para ver como posso ajudar.');
+  // OBSERVAÇÃO (21/11/2026): coloca as partes montadas dentro do painel e o painel e o botão dentro da página.
+  painel.appendChild(topo);
+  painel.appendChild(mensagens);
+  painel.appendChild(formulario);
+  document.body.appendChild(painel);
+  document.body.appendChild(botao);
+
+  // OBSERVAÇÃO (21/11/2026): abre ou fecha o painel. Também atualiza os atributos do botão
+  // (para leitores de tela) e move o foco: ao abrir vai para o campo de texto, ao fechar volta para o botão.
+  function alternar(abrir) {
+    painel.hidden = !abrir;
+    botao.setAttribute('aria-expanded', String(abrir));
+    botao.setAttribute('aria-label', abrir ? 'Fechar assistente' : 'Abrir assistente');
+    if (abrir) campo.focus(); else botao.focus();
+  }
+
+  // OBSERVAÇÃO (21/11/2026): eventos de abrir/fechar: clique no botão redondo, clique no × e tecla Esc.
+  botao.addEventListener('click', function () { alternar(painel.hidden); });
+  fechar.addEventListener('click', function () { alternar(false); });
+  document.addEventListener('keydown', function (evento) {
+    if (evento.key === 'Escape' && !painel.hidden) alternar(false);
+  });
+
+    // OBSERVAÇÃO (28/11/2026): liga ou desliga o campo, o botão Enviar e as perguntas prontas
+  // enquanto esperamos a resposta, para a pessoa não enviar várias mensagens ao mesmo tempo.
+  function definirOcupado(valor) {
+    ocupado = valor;
+    campo.disabled = valor;
+    enviar.disabled = valor;
+  }
+
+  // OBSERVAÇÃO (28/11/2026): é o que acontece ao enviar uma mensagem digitada (clicar em Enviar ou apertar Enter):
+  // 1) ignora se estiver vazia; 2) mostra a mensagem da pessoa; 3) mostra "Digitando...";
+  // 4) pede a resposta ao Gemini; 5) troca o "Digitando..." pela resposta (ou por uma mensagem de erro).
+  formulario.addEventListener('submit', async function (evento) {
+    evento.preventDefault(); // impede a página de recarregar ao enviar o formulário
+    var texto = campo.value.trim(); // trim() tira espaços do começo e do fim
+    if (!texto || ocupado) return;
+
+    campo.value = '';
+    adicionarMensagem('usuario', texto);
+    chatHistorico.push({ role: 'user', parts: [{ text: texto }] });
+
+    definirOcupado(true);
+    var digitando = adicionarMensagem('bot', 'Digitando...');
+    digitando.classList.add('chat-digitando');
+
+    try {
+      var respostaIA = await perguntarAoGemini(chatHistorico);
+      digitando.textContent = respostaIA; // textContent mostra só texto puro (seguro contra código malicioso)
+      chatHistorico.push({ role: 'model', parts: [{ text: respostaIA }] });
+      // OBSERVAÇÃO (28/11/2026): guarda só as últimas 20 mensagens para o pedido não ficar grande demais.
+      if (chatHistorico.length > 20) chatHistorico.splice(0, chatHistorico.length - 20);
+    } catch (erro) {
+      chatHistorico.pop(); // remove a pergunta que ficou sem resposta
+      digitando.textContent = mensagemDeErroChat(erro);
+      digitando.classList.add('chat-erro'); // pinta a bolha de vermelho
+    }
+
+    digitando.classList.remove('chat-digitando');
+    mensagens.scrollTop = mensagens.scrollHeight;
+    definirOcupado(false);
+    campo.focus(); // devolve o cursor ao campo para a pessoa continuar digitando
+  });
+}
+
 
 /* ==========================================================
    16/11/2026 — INICIALIZAÇÃO E INTEGRAÇÃO
@@ -906,7 +1441,7 @@ function iniciarConveniencia() {
 
 // 16/11/2026 — Inicializa os recursos presentes na página depois que o HTML está disponível.
 function iniciarPortal() {
-  iniciarDialogos();iniciarSidebar();iniciarAparencia();iniciarLogin();iniciarUnidades();iniciarSalas();iniciarFinanceiro();iniciarConveniencia();iniciarDashboard();iniciarConfiguracoes();
+  iniciarDialogos();iniciarSidebar();iniciarAparencia();iniciarLogin();iniciarUnidades();iniciarSalas();iniciarFinanceiro();iniciarConveniencia();iniciarDashboard();iniciarConfiguracoes();iniciarChatbot(); // OBSERVAÇÃO (21/11/2026): a chamada iniciarChatbot() foi adicionada aqui para o chat aparecer nas telas.
 }
 
 // 16/11/2026 — Aguarda o carregamento do HTML antes de iniciar a interface.
@@ -915,4 +1450,4 @@ if (typeof document !== 'undefined') {
 }
 
 // 16/11/2026 — Disponibiliza a lógica para testes locais sem exigir o navegador.
-if (typeof module !== 'undefined' && module.exports) module.exports={hojeISO,paraISO,dataBR,statusPagamento,filtrarPeriodo,ordenarLista,normalizar,carregarSalas,criarDadosConveniencia,registrarConsumo,excluirProduto,excluirConsumo,iniciarPortal,obterPagamentos,carregarConveniencia,salvarConveniencia,resumirOperacao,aplicarParametrosFiltros,validarPerfil,carregarUsuario,iniciaisUsuario,carregarTema,salvarConfiguracoes,restaurarDados,gerarTextoChamado};
+if (typeof module !== 'undefined' && module.exports) module.exports={hojeISO,paraISO,dataBR,statusPagamento,filtrarPeriodo,ordenarLista,normalizar,carregarSalas,criarDadosConveniencia,registrarConsumo,excluirProduto,excluirConsumo,iniciarPortal,obterPagamentos,carregarConveniencia,salvarConveniencia,resumirOperacao,aplicarParametrosFiltros,validarPerfil,carregarUsuario,iniciaisUsuario,carregarTema,salvarConfiguracoes,restaurarDados,gerarTextoChamado,inicioDaSemana,reservasDaSemana,validarReserva,iniciaisProfissional,corProfissional};
