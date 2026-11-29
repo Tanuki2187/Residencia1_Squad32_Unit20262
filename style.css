@@ -4174,9 +4174,6 @@ body.dark .calendario-aviso {
 .chat-botao:hover { filter: brightness(1.1); }
 
 /* OBSERVAÇÃO (21/11/2026): contorno laranja que aparece ao navegar com o teclado (Tab), para acessibilidade. */
-.chat-botao:focus-visible, .chat-fechar:focus-visible, .chat-sugestao:focus-visible, .chat-enviar:focus-visible {
-  outline: 3px solid #F59E0B; outline-offset: 2px;
-}
 
 /* OBSERVAÇÃO (21/11/2026): painel do chat, fixo no lado direito, acima do botão redondo.
    Usa flex em coluna para empilhar cabeçalho, mensagens, sugestões e campo de digitação. */
@@ -4211,13 +4208,6 @@ body.dark .calendario-aviso {
 .chat-digitando { opacity: 0.6; font-style: italic; }
 
 /* OBSERVAÇÃO (21/11/2026): área das 3 perguntas sugeridas, cada uma em um botão com formato de pílula. */
-.chat-sugestoes { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border-top: 1px solid #E5EAF2; }
-.chat-sugestoes-titulo { font-size: 12px; color: #6B7280; }
-.chat-sugestao {
-  text-align: left; padding: 8px 12px; border: 1px solid var(--primary-blue, #2A68C2); border-radius: 18px;
-  background: #fff; color: var(--primary-blue, #2A68C2); font-size: 13px; cursor: pointer;
-}
-.chat-sugestao:hover { background: #EAF1FC; }
 
 /* OBSERVAÇÃO (21/11/2026): campo de digitação e botão Enviar, lado a lado na parte de baixo do painel. */
 .chat-formulario { display: flex; gap: 8px; padding: 10px 14px 14px; border-top: 1px solid #E5EAF2; }
@@ -4230,10 +4220,6 @@ body.dark .calendario-aviso {
 body.dark .chat-painel { background: #1C2433; color: #E5EAF2; border-color: #2B3547; }
 body.dark .chat-mensagens { background: #151B26; }
 body.dark .chat-bolha-bot { background: #243044; border-color: #2B3547; color: #E5EAF2; }
-body.dark .chat-sugestoes, body.dark .chat-formulario { border-top-color: #2B3547; }
-body.dark .chat-sugestoes-titulo { color: #9CA3AF; }
-body.dark .chat-sugestao { background: #1C2433; color: #8DB4F0; border-color: #4A78C4; }
-body.dark .chat-sugestao:hover { background: #243044; }
 body.dark .chat-campo { background: #151B26; color: #E5EAF2; border-color: #2B3547; }
 
 /* OBSERVAÇÃO (21/11/2026): em celulares (até 480px) o painel ocupa quase toda a largura da tela. */
@@ -4255,4 +4241,4 @@ body.dark .chat-campo { background: #151B26; color: #E5EAF2; border-color: #2B35
 body.dark .chat-bolha.chat-erro { background: #3B1D1D; border-color: #7F1D1D; color: #FECACA; }
 
 /* OBSERVAÇÃO (28/11/2026): aparência dos controles desativados enquanto a IA responde. */
-.chat-campo:disabled, .chat-enviar:disabled, .chat-sugestao:disabled { opacity: 0.6; cursor: not-allowed; }
+.chat-campo:disabled, .chat-enviar:disabled { opacity: 0.6; cursor: not-allowed; }

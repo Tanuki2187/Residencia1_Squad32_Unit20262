@@ -2,7 +2,7 @@
 
 Projeto acadêmico de front-end desenvolvido pelo **Squad 32**, na disciplina **Residência I da Universidade Tiradentes — SE**.
 
-**Documentação atualizada em 16/11/2026.**
+**Documentação atualizada em 29/11/2026.**
 
 ## Descrição e objetivo
 
@@ -20,6 +20,8 @@ O objetivo acadêmico é demonstrar a construção de interfaces com HTML, CSS e
 | Salas | Busca, filtros por unidade e status, ordenação, contagem de resultados, detalhes e edição das salas. |
 | Financeiro | Pagamentos de exemplo, resumo de valores, situação calculada, filtros por profissional, unidade, status e vencimento, ordenação e exportação CSV dos registros exibidos. |
 | Conveniência | Cadastro, edição e exclusão de produtos; controle de estoque; registro e exclusão de consumos; filtros, ordenação e indicadores. Cada consumo guarda o preço praticado no momento do registro. |
+| Calendário semanal (Salas) | Grade de segunda a sábado por sala, filtros de unidade e faixa de horário, nova reserva com bloqueio de choque (sala ou profissional) e remoção. Reservas adicionadas ou removidas ficam no `localStorage`. |
+| Assistente Maria (chat) | Botão flutuante nas páginas internas. As respostas vêm da API do Gemini e exigem o `config.js` (veja abaixo). Responde só sobre o portal. |
 | Sidebar | Navegação com ícones, recolhimento no desktop e menu sobreposto no celular. |
 | Aparência | Temas claro e escuro, com preferência guardada no navegador quando o armazenamento estiver disponível. |
 | Usuário | Modal de consulta com nome, foto e perfil nas páginas internas. Nome e foto podem ser alterados em Configurações. |
@@ -47,7 +49,7 @@ Os identificadores internos das salas permanecem estáveis mesmo quando seus nom
 
 ## Tecnologias e estrutura
 
-O projeto usa **HTML, CSS e JavaScript**, sem framework, processo de compilação ou dependências de aplicação a instalar. Há ícones SVG locais e referências a bibliotecas de ícones por CDN em algumas páginas.
+O projeto usa **HTML, CSS e JavaScript**, sem framework, processo de compilação ou dependências de aplicação a instalar. Os ícones das páginas são SVG ou emojis locais; apenas Unidades usa o Font Awesome por CDN. O chat usa a API do Gemini quando configurado.
 
 | Arquivo ou pasta | Responsabilidade |
 |---|---|
@@ -58,6 +60,7 @@ O projeto usa **HTML, CSS e JavaScript**, sem framework, processo de compilaçã
 | `financeiro.html` | Resumo, filtros e tabela de pagamentos. |
 | `conveniencia.html` | Catálogo, estoque, consumos e formulários. |
 | `script.js` | Dados iniciais, funções compartilhadas e lógica de cada módulo. |
+| `config.example.js` | Modelo de configuração da chave do Gemini. Copie para `config.js` (ignorado pelo Git). |
 | `style.css` | Estilos compartilhados e estilos agrupados por recurso ou página. |
 | `assets/` | Fotografias das unidades, logos e ícones. |
 | `prompts.md` | Registro de prompts mantido no projeto original. |
@@ -82,7 +85,15 @@ python -m http.server 8000
 
 4. Acesse [http://localhost:8000](http://localhost:8000) no navegador.
 
-Prefira um servidor local para manter as páginas e seus armazenamentos sob a mesma origem. Não é necessário executar um backend ou configurar banco de dados. A disponibilidade das CDNs pode afetar os ícones externos; os arquivos principais de estilo e comportamento são locais.
+Prefira um servidor local para manter as páginas e seus armazenamentos sob a mesma origem. Não é necessário executar um backend ou configurar banco de dados. A disponibilidade do CDN do Font Awesome pode afetar os ícones de Unidades; o restante é local.
+
+## Configurar o assistente (Gemini)
+
+1. Copie `config.example.js` para `config.js` na mesma pasta do `index.html`.
+2. Troque `COLE_SUA_CHAVE_AQUI` pela chave gerada em https://aistudio.google.com/apikey.
+3. **Nunca envie o `config.js` ao GitHub.** Ele já está no `.gitignore`.
+
+Atenção: como o projeto roda inteiramente no navegador, a chave fica visível a quem abrir o site. Use uma chave de teste e restrinja domínio e cota no Google AI Studio. Sem o `config.js`, o restante do portal funciona e o chat mostra um aviso de chave não configurada.
 
 ## Limitações definidas para esta versão
 

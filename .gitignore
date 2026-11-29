@@ -1,0 +1,8 @@
+# Chave do Gemini: nunca enviar ao GitHub (use config.example.js como modelo)
+config.js
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
+node_modules/

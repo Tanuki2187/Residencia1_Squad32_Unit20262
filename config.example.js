@@ -8,5 +8,5 @@
 ========================================================== */
 window.ATTENTO_CONFIG = {
   GEMINI_API_KEY: 'COLE_SUA_CHAVE_AQUI', // troque pela sua chave
-  GEMINI_MODELO: 'gemini-4-hydrogen',   // modelo usado (pode trocar por outro do AI Studio que esteja funcionando no momento.)
+  GEMINI_MODELO: 'gemini-flash-latest',   // modelo usado (pode trocar por outro do AI Studio que esteja funcionando no momento.)
 };

@@ -13,7 +13,8 @@
     Unidades; 
     Dashboard; 
     Salas; 
-    Financeiro; Conveniência; Inicialização. 
+    Financeiro; Conveniência; Chatbot (Maria); Inicialização. 
+    (O calendário semanal faz parte de Salas.)
  
   Cada módulo fica dentro da sua própria function (...)() para que
   as variáveis não briguem entre si, e só roda se a página tiver o
@@ -68,6 +69,15 @@ var nomesDasUnidades = { 'Unidade 1': 'Jardim Europa', 'Unidade 2': 'Horizonte J
 // 16/11/2026 — Localiza um elemento pelo identificador usado no HTML.
 function porId(id) { return document.getElementById(id); }
 
+// Elemento que recebe o foco após fechar avisos de desfazer (botão principal da página ou botão do usuário).
+function focoPadrao() { return porId('btnNovoProduto') || porId('btnUsuario'); }
+
+// Chave de armazenamento de uma sala editada.
+function chaveSala(id) { return 'attento.sala.' + id; }
+
+// Temporizador da mensagem de confirmação (usado por notificar).
+var temporizadorMensagem;
+
 // 16/11/2026 — Uniformiza textos para buscas sem distinção entre acentos e maiúsculas.
 function normalizar(texto) { return String(texto || '').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
@@ -121,14 +131,14 @@ function carregarSalas() {
   return salasIniciais.map(inicial => {
     var sala = Object.assign({}, inicial);
     try {
-      var salvo = JSON.parse(localStorage.getItem('attento.sala.' + inicial.id));
+      var salvo = JSON.parse(localStorage.getItem(chaveSala(inicial.id)));
       if (salvo) {
         Object.assign(sala, salvo);
         // Atualiza os nomes da versão antiga uma única vez, preservando futuras edições.
         if (salvo._versaoNomes !== 1) {
           sala.nome = inicial.nome;
           sala._versaoNomes = 1;
-          try { localStorage.setItem('attento.sala.' + inicial.id, JSON.stringify(sala)); } catch {}
+          try { localStorage.setItem(chaveSala(inicial.id), JSON.stringify(sala)); } catch {}
         }
       }
     } catch { /* Usa o dado inicial. */ }
@@ -230,7 +240,7 @@ function iniciarDialogos() {
       if ((!destino || !destino.isConnected) && dialogo._chaveFoco) {
         destino = Array.from(document.querySelectorAll('[data-foco]')).find(e => e.dataset.foco === dialogo._chaveFoco);
       }
-      if (!destino || !destino.isConnected || destino.closest('[hidden]')) destino = porId('btnNovoProduto') || porId('btnUsuario') || document.querySelector('main h1');
+      if (!destino || !destino.isConnected || destino.closest('[hidden]')) destino = focoPadrao() || document.querySelector('main h1');
       if (destino) destino.focus();
     });
   });
@@ -267,10 +277,10 @@ function oferecerDesfazer(mensagem, desfazer, atualizar) {
   var botao = document.createElement('button'); botao.type = 'button'; botao.textContent = 'Desfazer exclusão';
   var dispensar = document.createElement('button'); dispensar.type = 'button'; dispensar.textContent = 'Dispensar'; dispensar.setAttribute('aria-label', 'Dispensar aviso: ' + mensagem);
   botao.addEventListener('click', () => {
-    try { desfazer(); atualizar(); linha.remove(); notificar('Exclusão desfeita.'); (porId('btnNovoProduto') || porId('btnUsuario')).focus(); }
+    try { desfazer(); atualizar(); linha.remove(); notificar('Exclusão desfeita.'); focoPadrao().focus(); }
     catch (erro) { notificar(erro.message); }
   });
-  dispensar.addEventListener('click', () => { linha.remove(); (porId('btnNovoProduto') || porId('btnUsuario')).focus(); });
+  dispensar.addEventListener('click', () => { linha.remove(); focoPadrao().focus(); });
   linha.append(texto, botao, dispensar);
   porId('acoesDesfazer').appendChild(linha);
   botao.focus();
@@ -350,7 +360,7 @@ function salvarConfiguracoes(perfil, tema) {
 function restaurarDados(tipo) {
   if(!['salas','conveniencia'].includes(tipo))throw new Error('Categoria de restauração inválida.');
   var armazenamento=tipo==='salas'?localStorage:sessionStorage;
-  var chaves=tipo==='salas'?salasIniciais.map(s=>'attento.sala.'+s.id).concat(chaveAgenda):[chaveConveniencia]; // 23/11/2026 — Restaurar salas também volta o calendário à grade padrão.
+  var chaves=tipo==='salas'?salasIniciais.map(s=>chaveSala(s.id)).concat(chaveAgenda):[chaveConveniencia]; // 23/11/2026 — Restaurar salas também volta o calendário à grade padrão.
   var anteriores=chaves.map(chave=>[chave,armazenamento.getItem(chave)]);
   try {chaves.forEach(chave=>armazenamento.removeItem(chave));}
   catch(erro){anteriores.forEach(([chave,valor])=>{try{if(valor!==null)armazenamento.setItem(chave,valor);}catch{}});throw erro;}
@@ -602,7 +612,7 @@ function formatarHorarioContextual(sala) {
   if (sala.status === 'Reservada') return h ? 'Reservada para ' + h : 'Reservada';
   if (sala.status === 'Indisponível') return h || 'Indisponível';
   if (!h) return 'Livre • Sem horário definido';
-  return /^pr[oó]xima/i.test(h) ? 'Livre • ' + h : 'Livre • ' + h;
+  return 'Livre • ' + h;
 }
 
 // 16/11/2026 — Calcula os indicadores do dashboard a partir das fontes compartilhadas.
@@ -993,7 +1003,7 @@ function iniciarSalas() {
     // 16/11/2026 — Nome e unidade não são editados aqui; são mantidos para preservar o registro da sala.
     var alteracoes = {nome: sala.nome, unidade: sala.unidade, _versaoNomes: 1};
     ['status','profissional','horario'].forEach(k => alteracoes[k] = campos[k].value.trim());
-    try { localStorage.setItem('attento.sala.' + sala.id, JSON.stringify(alteracoes)); }
+    try { localStorage.setItem(chaveSala(sala.id), JSON.stringify(alteracoes)); }
     catch { mostrarErro('erroEditarSalas', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
     Object.assign(sala, alteracoes);
     atualizar(); dialogo.close(); notificar('Sala atualizada.');
@@ -1088,9 +1098,6 @@ function excluirConsumo(dados, id) {
     dados.movimentacoes.splice(Math.min(indice, dados.movimentacoes.length), 0, consumo);
   };
 }
-
-/* Mensagens, diálogos nativos e retorno de foco. */
-var temporizadorMensagem;
 
 // 16/11/2026 — Coordena o catálogo, os consumos, os filtros e as exclusões reversíveis.
 function iniciarConveniencia() {
@@ -1262,7 +1269,7 @@ async function perguntarAoGemini(historico) {
     if (!texto) throw new Error('RESPOSTA_VAZIA');
     return texto;
   } finally {
-    clearTimeout(limite); // desliga o cronômetro de 20 segundos, deu certo ou não
+    clearTimeout(limite); // desliga o cronômetro de 60 segundos, deu certo ou não
   }
 }
 
@@ -1324,15 +1331,10 @@ function iniciarChatbot() {
   var mensagens = criar('div', 'chat-mensagens');
   mensagens.setAttribute('aria-live', 'polite');
 
-  // OBSERVAÇÃO (21/11/2026): caixa que guarda os botões com as 3 perguntas sugeridas.
-  var sugestoes = criar('div', 'chat-sugestoes');
-    // OBSERVAÇÃO (28/11/2026): 'ocupado' vale true enquanto esperamos a resposta da IA (evita enviar duas vezes);
+  // OBSERVAÇÃO (28/11/2026): 'ocupado' vale true enquanto esperamos a resposta da IA (evita enviar duas vezes).
   var ocupado = false;
-  var legenda = criar('p', 'chat-sugestoes-titulo', 'Escolha uma pergunta:');
-  sugestoes.appendChild(legenda);
 
   // OBSERVAÇÃO (21/11/2026): campo de digitação e botão Enviar.
-  // Por enquanto eles só aparecem na tela; o envio é bloqueado mais abaixo.
   var formulario = criar('form', 'chat-formulario');
   var campo = criar('input', 'chat-campo');
   campo.type = 'text';
@@ -1354,20 +1356,8 @@ function iniciarChatbot() {
     return bolha;
   }
 
-  // OBSERVAÇÃO (21/11/2026): é o que acontece ao clicar numa pergunta sugerida:
-  // 1) mostra a pergunta como mensagem do usuário; 2) mostra "Digitando...";
-  // 3) depois de 700 ms troca esse texto pela resposta pronta (setTimeout simula o tempo de resposta).
-    function perguntar(item) {
-    if (ocupado) return; // OBSERVAÇÃO (28/11/2026): ignora o clique se a IA ainda estiver respondendo
-    adicionarMensagem('usuario', item.pergunta);
-    // OBSERVAÇÃO (28/11/2026): guarda a pergunta e a resposta pronta no histórico, para o Gemini saber
-    // o assunto caso a pessoa continue a conversa digitando.
-    chatHistorico.push({ role: 'user', parts: [{ text: item.pergunta }] });
-    chatHistorico.push({ role: 'model', parts: [{ text: item.resposta }] });
-  }
-
   // OBSERVAÇÃO (21/11/2026): mensagem de boas-vindas que já aparece quando o chat é aberto.
-  adicionarMensagem('bot', 'Olá! Eu sou a Maria, a sua assistente da Attento. Escolha uma das perguntas abaixo para ver como posso ajudar.');
+  adicionarMensagem('bot', 'Olá! Eu sou a Maria, a sua assistente da Attento. Digite sua dúvida sobre o portal e eu ajudo.');
   // OBSERVAÇÃO (21/11/2026): coloca as partes montadas dentro do painel e o painel e o botão dentro da página.
   painel.appendChild(topo);
   painel.appendChild(mensagens);
@@ -1391,7 +1381,7 @@ function iniciarChatbot() {
     if (evento.key === 'Escape' && !painel.hidden) alternar(false);
   });
 
-    // OBSERVAÇÃO (28/11/2026): liga ou desliga o campo, o botão Enviar e as perguntas prontas
+    // OBSERVAÇÃO (28/11/2026): liga ou desliga o campo e o botão Enviar
   // enquanto esperamos a resposta, para a pessoa não enviar várias mensagens ao mesmo tempo.
   function definirOcupado(valor) {
     ocupado = valor;
