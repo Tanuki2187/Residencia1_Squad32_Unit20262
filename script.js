@@ -44,6 +44,16 @@ var pagamentosIniciais = [
     { profissional: "Dr. Felipe Alves",   salaId: "02", valor: 980,  vencimento: "28/09/2026", pagamento: "",           status: "Em atraso" }
   ];
 
+// 30/11/2026 — Profissionais cadastrados que podem ser escolhidos ao reservar uma sala no calendário.
+var profissionaisCadastrados = [
+    "Dr. Carlos Silva",
+    "Dra. Ana Souza",
+    "Dr. Felipe Alves",
+    "Dra. Mariana Costa",
+    "Dr. Roberto Lima",
+    "Dr. João Pereira"
+  ];
+
 // Catálogo inicial usado na Conveniência e nos indicadores do Dashboard.
 var produtosIniciais = [
     { id: 1, nome: "Cápsula de Café",   preco: 2.00,  estoque: 38, icone: "☕" },
@@ -117,7 +127,10 @@ function ordenarLista(lista, ordem, campos) {
 }
 
 // Combina as salas iniciais com edições locais e migra os nomes antigos.
-function carregarSalas() {
+// 30/11/2026 — Status, profissional e horário passam a seguir as reservas salvas no calendário
+// (o momento pode ser informado em "agora"; as salas marcadas como Indisponível ficam como estão).
+function carregarSalas(agora) {
+  var agenda = carregarAgenda();
   return salasIniciais.map(inicial => {
     var sala = Object.assign({}, inicial);
     try {
@@ -133,7 +146,7 @@ function carregarSalas() {
       }
     } catch { /* Usa o dado inicial. */ }
     sala.id = inicial.id;
-    return sala;
+    return Object.assign(sala, situacaoPelaAgenda(sala, agora, agenda));
   });
 }
 
@@ -731,17 +744,50 @@ function reservasDaSemana(segunda, agenda) {
   return lista.sort((a, b) => (a.data + a.inicio).localeCompare(b.data + b.inicio));
 }
 
+// 30/11/2026 — Situação da sala em um momento, calculada pelas reservas do calendário:
+// em uso agora → Ocupada; reserva mais tarde no mesmo dia → Reservada; sem reserva no resto do dia → Disponível.
+// Salas marcadas manualmente como Indisponível (manutenção) não são alteradas.
+function situacaoPelaAgenda(sala, agora, agenda) {
+  if (sala.status === 'Indisponível') return {};
+  agora = agora || new Date();
+  var hoje = hojeISO(agora), hora = String(agora.getHours()).padStart(2, '0') + ':' + String(agora.getMinutes()).padStart(2, '0');
+  // Semana atual e a seguinte, para também encontrar a próxima reserva nos dias seguintes.
+  var reservas = reservasDaSemana(inicioDaSemana(hoje), agenda).concat(reservasDaSemana(inicioDaSemana(somarDiasISO(hoje, 7)), agenda))
+    .filter(r => r.salaId === sala.id && (r.data > hoje || (r.data === hoje && r.fim > hora)));
+  var atual = reservas.find(r => r.data === hoje && r.inicio <= hora);
+  if (atual) return {status: 'Ocupada', profissional: atual.profissional, horario: atual.inicio + ' - ' + atual.fim};
+  var maisTarde = reservas.find(r => r.data === hoje);
+  if (maisTarde) return {status: 'Reservada', profissional: maisTarde.profissional, horario: maisTarde.inicio + ' - ' + maisTarde.fim};
+  var proxima = reservas[0];
+  return {status: 'Disponível', profissional: '', horario: proxima ? 'Próxima: ' + rotuloDia(proxima.data) + ', ' + proxima.inicio + ' (' + proxima.profissional + ')' : 'Sem reservas nos próximos dias'};
+}
+
+// 30/11/2026 — Nome sem o título ("Dra. Ana Souza" → "Ana Souza"), usado para ordenar e gerar iniciais.
+function nomeSemTitulo(nome) { return String(nome || '').trim().replace(/^(dra?|profa?|sra?)\.?\s+/i, ''); }
+
+// 30/11/2026 — Profissionais cadastrados, sem repetir, em ordem alfabética (ignorando "Dr." e "Dra.").
+function listarProfissionais() {
+  var nomes = new Map();
+  profissionaisCadastrados.forEach(n => {
+    var nome = String(n || '').trim().replace(/\s+/g, ' ');
+    if (nome && !nomes.has(normalizar(nome))) nomes.set(normalizar(nome), nome);
+  });
+  return Array.from(nomes.values()).sort((a, b) => nomeSemTitulo(a).localeCompare(nomeSemTitulo(b), 'pt-BR'));
+}
+
 // 23/11/2026 — Valida uma nova reserva e impede choque de horário na sala ou com o mesmo profissional.
-function validarReserva(reserva, existentes, salas) {
+// 30/11/2026 — Quando a lista de profissionais é informada, só aceita um dos profissionais cadastrados.
+function validarReserva(reserva, existentes, salas, profissionais) {
   var sala = salas.find(s => s.id === reserva.salaId);
   if (!sala) throw new Error('Escolha uma sala.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(reserva.data || '')) throw new Error('Informe o dia da reserva.');
   if (isoParaData(reserva.data).getDay() === 0) throw new Error('As salas funcionam de segunda a sábado. Escolha outro dia.');
+  var nome = String(reserva.profissional || '').trim().replace(/\s+/g, ' ');
+  if (!nome) throw new Error('Escolha o profissional que vai usar a sala.');
+  if (nome.length > 80) throw new Error('O nome do profissional deve ter até 80 caracteres.');
+  if (profissionais && !profissionais.some(p => normalizar(p) === normalizar(nome))) throw new Error('Escolha um dos profissionais cadastrados.');
   if (!/^\d{2}:\d{2}$/.test(reserva.inicio || '') || !/^\d{2}:\d{2}$/.test(reserva.fim || '')) throw new Error('Informe o horário de início e de fim.');
   if (reserva.inicio >= reserva.fim) throw new Error('O horário de fim deve ser depois do horário de início.');
-  var nome = String(reserva.profissional || '').trim().replace(/\s+/g, ' ');
-  if (!nome) throw new Error('Informe o profissional que vai usar a sala.');
-  if (nome.length > 80) throw new Error('O nome do profissional deve ter até 80 caracteres.');
   var choque = existentes.find(r => r.data === reserva.data && r.inicio < reserva.fim && reserva.inicio < r.fim && (r.salaId === sala.id || normalizar(r.profissional) === normalizar(nome)));
   if (choque) {
     var salaChoque = salas.find(s => s.id === choque.salaId);
@@ -770,11 +816,38 @@ function corProfissional(nome) {
 }
 
 // 23/11/2026 — Controla o diálogo do calendário: semanas, filtros, grade, nova reserva e remoção.
-function iniciarCalendarioSalas(salas) {
-  var dialogo = porId('dialogCalendarioSalas');
-  if (!dialogo) return {abrir() {}};
+// 30/11/2026 — A reserva é feita clicando no quadrado (sala × dia), que abre o diálogo "Nova reserva".
+// 30/11/2026 — Reservas adicionadas e removidas ficam pendentes até "Salvar alterações"; ao salvar, "aoSalvar" atualiza as salas.
+function iniciarCalendarioSalas(salas, aoSalvar) {
+  var dialogo = porId('dialogCalendarioSalas'), dialogoReserva = porId('dialogNovaReserva');
+  if (!dialogo || !dialogoReserva) return {abrir() {}};
   var form = porId('formReserva'), campos = form.elements;
-  var semana = inicioDaSemana(), destaque = null;
+  var semana = inicioDaSemana(), destaque = null, celula = null;
+  // 30/11/2026 — "salva" é a agenda gravada no sistema; "rascunho" recebe as alterações ainda não salvas.
+  var salva = carregarAgenda(), rascunho = copiarAgenda(salva);
+  // 30/11/2026 — Horários sugeridos no diálogo: as mesmas faixas do filtro "Horário" do calendário.
+  var faixasSugeridas = Array.from(porId('calendarioHorario').options).slice(1).map(op => op.value.split('-'));
+
+  // 30/11/2026 — Cópia independente da agenda, para editar o rascunho sem mexer na versão salva.
+  function copiarAgenda(agenda) { return {adicionadas: agenda.adicionadas.map(r => Object.assign({}, r)), removidas: agenda.removidas.slice()}; }
+
+  // 30/11/2026 — Reserva criada nesta edição e ainda não salva.
+  function ehNova(r) { return !r.id.startsWith('p-') && !salva.adicionadas.some(a => a.id === r.id); }
+
+  // 30/11/2026 — Quantidade de reservas adicionadas ou removidas desde o último salvamento.
+  function contarPendencias() {
+    var salvas = new Set(salva.adicionadas.map(r => r.id)), noRascunho = new Set(rascunho.adicionadas.map(r => r.id));
+    return rascunho.adicionadas.filter(r => !salvas.has(r.id)).length
+      + salva.adicionadas.filter(r => !noRascunho.has(r.id)).length
+      + rascunho.removidas.filter(id => !salva.removidas.includes(id)).length;
+  }
+
+  // 30/11/2026 — Mostra quantas alterações faltam salvar e libera o botão "Salvar alterações".
+  function atualizarPendencias() {
+    var n = contarPendencias();
+    porId('pendenciasCalendario').textContent = n ? n + (n === 1 ? ' alteração não salva' : ' alterações não salvas') : '';
+    porId('btnSalvarCalendario').disabled = !n;
+  }
 
   // 23/11/2026 — Salas da unidade escolhida no calendário, na ordem unidade → nome.
   function salasVisiveis() {
@@ -792,9 +865,9 @@ function iniciarCalendarioSalas(salas) {
 
   // 23/11/2026 — Bloco de uma reserva na grade: horário, profissional e botão de remover.
   function criarBlocoReserva(r, sala) {
-    var bloco = document.createElement('div');
-    bloco.className = 'cal-reserva cor-prof-' + corProfissional(r.profissional);
-    bloco.innerHTML = `<span class="cal-reserva-hora">${escapar(r.inicio)} – ${escapar(r.fim)}</span><span class="cal-reserva-prof"><span class="prof-avatar prof-avatar-mini" aria-hidden="true">${escapar(iniciaisProfissional(r.profissional))}</span><span>${escapar(r.profissional)}</span></span>`;
+    var bloco = document.createElement('div'), nova = ehNova(r);
+    bloco.className = 'cal-reserva cor-prof-' + corProfissional(r.profissional) + (nova ? ' cal-reserva-nova' : '');
+    bloco.innerHTML = `<span class="cal-reserva-hora">${escapar(r.inicio)} – ${escapar(r.fim)}</span><span class="cal-reserva-prof"><span class="prof-avatar prof-avatar-mini" aria-hidden="true">${escapar(iniciaisProfissional(r.profissional))}</span><span>${escapar(r.profissional)}</span></span>${nova ? '<span class="cal-reserva-tag">Não salva</span>' : ''}`;
     var remover = document.createElement('button');
     remover.type = 'button'; remover.className = 'cal-reserva-remover'; remover.textContent = '×'; remover.title = 'Remover reserva';
     remover.setAttribute('aria-label', 'Remover reserva de ' + r.profissional + ', ' + rotuloDia(r.data) + ', ' + r.inicio + ' às ' + r.fim);
@@ -803,10 +876,33 @@ function iniciarCalendarioSalas(salas) {
     return bloco;
   }
 
+  // 30/11/2026 — Quadrado de uma sala em um dia: reservas do dia + botão que abre a nova reserva.
+  // O quadrado inteiro é clicável; o botão garante o acesso pelo teclado e o retorno do foco.
+  function criarCelula(sala, data, doDia, hoje) {
+    var td = document.createElement('td');
+    td.className = 'cal-celula' + (data === hoje ? ' coluna-hoje' : '');
+    doDia.forEach(r => td.appendChild(criarBlocoReserva(r, sala)));
+    var adicionar = document.createElement('button');
+    adicionar.type = 'button';
+    adicionar.className = 'cal-adicionar' + (doDia.length ? '' : ' cal-adicionar-vazio');
+    adicionar.dataset.foco = 'cal-' + sala.id + '-' + data;
+    adicionar.setAttribute('aria-haspopup', 'dialog');
+    adicionar.setAttribute('aria-label', 'Reservar a sala ' + sala.nome + ' em ' + rotuloDia(data));
+    adicionar.innerHTML = doDia.length
+      ? '<span aria-hidden="true">+</span> Adicionar horário'
+      : '<span class="cal-livre">Livre</span><span class="cal-adicionar-dica"><span aria-hidden="true">+</span> Reservar</span>';
+    td.appendChild(adicionar);
+    td.addEventListener('click', evento => {
+      if (evento.target.closest('.cal-reserva-remover')) return;
+      abrirReserva(sala, data, adicionar);
+    });
+    return td;
+  }
+
   // 23/11/2026 — Redesenha cabeçalho, linhas das salas e o resumo da semana exibida.
   function desenhar() {
     var hoje = hojeISO(), dias = [0, 1, 2, 3, 4, 5].map(i => somarDiasISO(semana, i));
-    var visiveis = salasVisiveis(), reservas = reservasDaSemana(semana).filter(dentroDaFaixa);
+    var visiveis = salasVisiveis(), reservas = reservasDaSemana(semana, rascunho).filter(dentroDaFaixa);
     porId('periodoCalendario').textContent = 'Semana de ' + dataBR(dias[0]) + ' a ' + dataBR(dias[5]) + (semana === inicioDaSemana() ? ' • semana atual' : '');
 
     var cabecalho = porId('cabecalhoCalendario'); cabecalho.replaceChildren();
@@ -823,13 +919,7 @@ function iniciarCalendarioSalas(salas) {
       var th = document.createElement('th'); th.scope = 'row';
       th.innerHTML = `<span class="cal-sala-nome">${escapar(sala.nome)}</span><span class="cal-sala-unidade">${escapar(nomeUnidade(sala.unidade))}</span>${sala.status === 'Indisponível' ? '<span class="cal-sala-alerta">Indisponível</span>' : ''}`;
       tr.appendChild(th);
-      dias.forEach(d => {
-        var td = document.createElement('td'); if (d === hoje) td.className = 'coluna-hoje';
-        var doDia = reservas.filter(r => r.salaId === sala.id && r.data === d);
-        if (doDia.length) doDia.forEach(r => td.appendChild(criarBlocoReserva(r, sala)));
-        else td.innerHTML = '<span class="cal-livre">Livre</span>';
-        tr.appendChild(td);
-      });
+      dias.forEach(d => tr.appendChild(criarCelula(sala, d, reservas.filter(r => r.salaId === sala.id && r.data === d), hoje)));
       corpo.appendChild(tr);
     });
 
@@ -837,85 +927,149 @@ function iniciarCalendarioSalas(salas) {
     var profissionais = new Set(naGrade.map(r => normalizar(r.profissional))).size;
     var faixa = porId('calendarioHorario');
     porId('resumoCalendario').textContent = naGrade.length + (naGrade.length === 1 ? ' reserva' : ' reservas') + ' • ' + profissionais + (profissionais === 1 ? ' profissional' : ' profissionais') + (faixa.value !== 'todos' ? ' no horário ' + faixa.selectedOptions[0].textContent : '') + ' nesta semana.';
+    atualizarPendencias();
   }
 
-  // 23/11/2026 — Lista as salas no formulário (agrupadas por unidade), mantendo a escolha atual.
-  function preencherSalasFormulario() {
-    var atual = campos.sala.value; campos.sala.replaceChildren();
-    ['Unidade 1', 'Unidade 2'].forEach(unidade => {
-      var grupo = document.createElement('optgroup'); grupo.label = nomeUnidade(unidade);
-      ordenarLista(salas.filter(s => s.unidade === unidade), 'nome', {nome: 'nome'}).forEach(s => grupo.appendChild(new Option(s.nome, s.id)));
-      if (grupo.children.length) campos.sala.appendChild(grupo);
+  // 30/11/2026 — Dia por extenso para o topo do diálogo: "Segunda-feira, 30/11/2026".
+  function diaPorExtenso(iso) {
+    var nome = isoParaData(iso).toLocaleDateString('pt-BR', {weekday: 'long'});
+    return nome.charAt(0).toLocaleUpperCase('pt-BR') + nome.slice(1) + ', ' + dataBR(iso);
+  }
+
+  // 30/11/2026 — Preenche a lista de profissionais cadastrados no diálogo, sem nenhum escolhido.
+  function preencherProfissionais() {
+    var campo = campos.profissional; campo.replaceChildren();
+    var vazio = new Option('Selecione o profissional', ''); vazio.disabled = true; vazio.selected = true;
+    campo.add(vazio);
+    listarProfissionais().forEach(n => campo.add(new Option(n, n)));
+  }
+
+  // 30/11/2026 — Marca o horário sugerido que corresponde ao início e fim digitados.
+  function marcarFaixa() {
+    porId('reservaFaixas').querySelectorAll('.faixa-rapida').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.inicio === campos.inicio.value && b.dataset.fim === campos.fim.value)));
+  }
+
+  // 30/11/2026 — Botões de horário sugerido; os que já estão ocupados na sala ficam desativados.
+  function desenharFaixas(doDia) {
+    var caixa = porId('reservaFaixas'); caixa.replaceChildren();
+    faixasSugeridas.forEach(([ini, fim]) => {
+      var ocupada = doDia.some(r => r.inicio < fim && ini < r.fim);
+      var botao = document.createElement('button');
+      botao.type = 'button'; botao.className = 'faixa-rapida'; botao.dataset.inicio = ini; botao.dataset.fim = fim;
+      botao.innerHTML = escapar(ini) + ' – ' + escapar(fim) + (ocupada ? ' <small>ocupado</small>' : '');
+      botao.disabled = ocupada;
+      botao.addEventListener('click', () => { campos.inicio.value = ini; campos.fim.value = fim; marcarFaixa(); mostrarErro('erroReserva', ''); });
+      caixa.appendChild(botao);
     });
-    var visiveis = salasVisiveis();
-    campos.sala.value = salas.some(s => s.id === atual) && (visiveis.some(s => s.id === atual)) ? atual : (visiveis[0] || salas[0]).id;
+    marcarFaixa();
   }
 
-  // 23/11/2026 — Sugere um dia da semana exibida (hoje, se estiver nela) quando o campo estiver fora dela.
-  function ajustarDataPadrao() {
-    var sabado = somarDiasISO(semana, 5), atual = campos.data.value, hoje = hojeISO();
-    if (atual >= semana && atual <= sabado) return;
-    campos.data.value = hoje >= semana && hoje <= sabado ? hoje : semana;
+  // 30/11/2026 — Primeiro intervalo de pelo menos 30 minutos sem reserva dentro do expediente das faixas sugeridas.
+  function primeiroIntervaloLivre(doDia) {
+    var minutos = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+    var abertura = faixasSugeridas[0][0], fechamento = faixasSugeridas[faixasSugeridas.length - 1][1], inicio = abertura;
+    var ordenadas = doDia.slice().sort((a, b) => a.inicio.localeCompare(b.inicio));
+    for (var r of ordenadas) {
+      var limite = r.inicio < fechamento ? r.inicio : fechamento;
+      if (minutos(limite) - minutos(inicio) >= 30) return [inicio, limite];
+      if (r.fim > inicio) inicio = r.fim;
+    }
+    return minutos(fechamento) - minutos(inicio) >= 30 ? [inicio, fechamento] : null;
   }
 
-  // 23/11/2026 — Sugestões de nomes para o campo Profissional.
-  function atualizarListaProfissionais() {
-    var nomes = new Map();
-    salas.map(s => s.profissional).concat(agendaSemanalPadrao.map(r => r.profissional), carregarAgenda().adicionadas.map(r => r.profissional), pagamentosIniciais.map(p => p.profissional))
-      .filter(Boolean).forEach(n => { if (!nomes.has(normalizar(n))) nomes.set(normalizar(n), n); });
-    var lista = porId('listaProfissionais'); lista.replaceChildren();
-    Array.from(nomes.values()).sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(n => lista.appendChild(new Option(n)));
+  // 30/11/2026 — Abre o diálogo "Nova reserva" para a sala e o dia do quadrado clicado.
+  function abrirReserva(sala, data, origem) {
+    celula = {sala, data};
+    var doDia = reservasDaSemana(inicioDaSemana(data), rascunho).filter(r => r.salaId === sala.id && r.data === data);
+    porId('reservaContexto').textContent = 'Sala ' + sala.nome + ' • ' + nomeUnidade(sala.unidade) + ' • ' + diaPorExtenso(data);
+    porId('reservaAvisoSala').hidden = sala.status !== 'Indisponível';
+
+    var lista = porId('reservaOcupados'); lista.replaceChildren();
+    doDia.forEach(r => {
+      var item = document.createElement('li'); item.className = 'cor-prof-' + corProfissional(r.profissional);
+      item.innerHTML = `<span class="reserva-ocupado-hora">${escapar(r.inicio)} – ${escapar(r.fim)}</span><span>${escapar(r.profissional)}</span>`;
+      lista.appendChild(item);
+    });
+    porId('reservaOcupadosBloco').hidden = !doDia.length;
+
+    preencherProfissionais();
+    // Sugere a faixa do filtro de horário, se estiver livre; senão, a primeira faixa livre da sala no dia;
+    // se todas estiverem ocupadas, o primeiro intervalo livre entre o início e o fim do expediente.
+    var livre = f => !doDia.some(r => r.inicio < f[1] && f[0] < r.fim);
+    var filtro = porId('calendarioHorario').value, doFiltro = filtro !== 'todos' ? filtro.split('-') : null;
+    var sugerida = doFiltro && livre(doFiltro) ? doFiltro : (faixasSugeridas.find(livre) || primeiroIntervaloLivre(doDia) || ['', '']);
+    campos.inicio.value = sugerida[0]; campos.fim.value = sugerida[1];
+    desenharFaixas(doDia);
+    mostrarErro('erroReserva', '');
+    abrirDialogo(dialogoReserva, origem);
   }
 
   // 23/11/2026 — Remove uma reserva depois de confirmar (as da grade padrão ficam marcadas como removidas).
+  // 30/11/2026 — A remoção vai para o rascunho e só vale para o sistema depois de "Salvar alterações".
   async function removerReserva(r, sala, origem) {
     if (!await confirmarAcao('Remover a reserva de ' + r.profissional + ' na sala ' + sala.nome + ' (' + rotuloDia(r.data) + ', ' + r.inicio + ' – ' + r.fim + ')?', origem, {titulo: 'Remover reserva', acao: 'Remover'})) return;
-    var agenda = carregarAgenda();
-    if (r.id.startsWith('p-')) agenda.removidas.push(r.id); else agenda.adicionadas = agenda.adicionadas.filter(a => a.id !== r.id);
-    if (!salvarAgenda(agenda)) { mostrarErro('erroReserva', 'Não foi possível remover. Verifique se o navegador permite o armazenamento local.'); return; }
-    mostrarErro('erroReserva', '');
+    if (r.id.startsWith('p-')) rascunho.removidas.push(r.id); else rascunho.adicionadas = rascunho.adicionadas.filter(a => a.id !== r.id);
+    mostrarErro('erroCalendario', '');
     desenhar();
-    porId('avisoReserva').textContent = 'Reserva removida: ' + sala.nome + ', ' + rotuloDia(r.data) + ', ' + r.inicio + ' – ' + r.fim + '.';
+    porId('avisoReserva').textContent = 'Reserva removida: ' + sala.nome + ', ' + rotuloDia(r.data) + ', ' + r.inicio + ' – ' + r.fim + (contarPendencias() ? '. Clique em "Salvar alterações" para atualizar o sistema.' : '.');
     dialogo.querySelector('.calendario-rolagem').focus();
   }
 
+  // 30/11/2026 — Grava o rascunho no sistema, atualiza as salas da página e fecha o calendário.
+  function salvarAlteracoes() {
+    var n = contarPendencias();
+    if (!n) return;
+    if (!salvarAgenda(rascunho)) { mostrarErro('erroCalendario', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
+    salva = copiarAgenda(rascunho);
+    mostrarErro('erroCalendario', '');
+    if (typeof aoSalvar === 'function') aoSalvar();
+    dialogo.close('salvar');
+    notificar(n === 1 ? 'Alteração salva. As salas foram atualizadas.' : n + ' alterações salvas. As salas foram atualizadas.');
+  }
+
+  // 30/11/2026 — Fechar com alterações pendentes pede confirmação para descartá-las.
+  dialogo._podeFechar = () => contarPendencias() ? confirmarDescarte() : true;
+
   // 23/11/2026 — Abre o calendário na semana atual, já na unidade filtrada na página.
+  // 30/11/2026 — Recomeça o rascunho a partir da agenda salva, descartando o que não foi salvo antes.
   function abrir(origem) {
+    salva = carregarAgenda(); rascunho = copiarAgenda(salva);
     semana = inicioDaSemana(); destaque = null;
     porId('calendarioUnidade').value = porId('filtroUnidade').value;
     porId('calendarioHorario').value = 'todos';
-    preencherSalasFormulario();
-    campos.data.value = ''; ajustarDataPadrao(); atualizarListaProfissionais();
-    mostrarErro('erroReserva', ''); porId('avisoReserva').textContent = '';
+    mostrarErro('erroCalendario', ''); porId('avisoReserva').textContent = '';
     desenhar();
     abrirDialogo(dialogo, origem);
   }
 
   // 23/11/2026 — Muda a semana exibida (em dias: -7, +7 ou volta para a atual).
-  function irPara(novaSemana) { semana = novaSemana; desenhar(); ajustarDataPadrao(); }
+  function irPara(novaSemana) { semana = novaSemana; desenhar(); }
   porId('btnSemanaAnterior').addEventListener('click', () => irPara(somarDiasISO(semana, -7)));
   porId('btnSemanaProxima').addEventListener('click', () => irPara(somarDiasISO(semana, 7)));
   porId('btnSemanaAtual').addEventListener('click', () => irPara(inicioDaSemana()));
-  porId('calendarioUnidade').addEventListener('change', () => { destaque = null; preencherSalasFormulario(); desenhar(); });
+  porId('calendarioUnidade').addEventListener('change', () => { destaque = null; desenhar(); });
   porId('calendarioHorario').addEventListener('change', desenhar);
+  [campos.inicio, campos.fim].forEach(campo => campo.addEventListener('input', marcarFaixa));
+  campos.profissional.addEventListener('change', () => mostrarErro('erroReserva', ''));
+  porId('btnSalvarCalendario').addEventListener('click', salvarAlteracoes);
 
+  // 30/11/2026 — Adiciona a reserva do quadrado clicado ao rascunho, fecha o diálogo e atualiza a grade.
   form.addEventListener('submit', evento => {
     evento.preventDefault();
-    var agenda = carregarAgenda(), nova;
-    var dados = {salaId: campos.sala.value, data: campos.data.value, inicio: campos.inicio.value, fim: campos.fim.value, profissional: campos.profissional.value};
-    try { nova = validarReserva(dados, reservasDaSemana(inicioDaSemana(/^\d{4}-\d{2}-\d{2}$/.test(dados.data) ? dados.data : hojeISO()), agenda), salas); }
-    catch (erro) { mostrarErro('erroReserva', erro.message); porId('avisoReserva').textContent = ''; return; }
-    nova.id = 'm-' + Date.now().toString(36);
-    agenda.adicionadas.push(nova);
-    if (!salvarAgenda(agenda)) { mostrarErro('erroReserva', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
-    var sala = salas.find(s => s.id === nova.salaId);
-    // Garante que a nova reserva fique visível: semana dela, unidade dela e sem filtro de horário que a esconda.
-    semana = inicioDaSemana(nova.data); destaque = sala.id;
-    if (porId('calendarioUnidade').value !== 'todas' && porId('calendarioUnidade').value !== sala.unidade) porId('calendarioUnidade').value = sala.unidade;
+    if (!celula) return;
+    var nova, sala = celula.sala;
+    var dados = {salaId: sala.id, data: celula.data, inicio: campos.inicio.value, fim: campos.fim.value, profissional: campos.profissional.value};
+    try { nova = validarReserva(dados, reservasDaSemana(inicioDaSemana(dados.data), rascunho), salas, listarProfissionais()); }
+    catch (erro) { mostrarErro('erroReserva', erro.message); return; }
+    nova.id = 'm-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    rascunho.adicionadas.push(nova);
+    // Garante que a nova reserva fique visível: destaca a sala e tira o filtro de horário que a esconderia.
+    destaque = sala.id;
     if (!dentroDaFaixa(nova)) porId('calendarioHorario').value = 'todos';
-    mostrarErro('erroReserva', ''); campos.profissional.value = '';
-    desenhar(); atualizarListaProfissionais();
-    porId('avisoReserva').textContent = 'Reserva adicionada: ' + sala.nome + ', ' + rotuloDia(nova.data) + ', ' + nova.inicio + ' – ' + nova.fim + ' — ' + nova.profissional + '.';
+    mostrarErro('erroCalendario', '');
+    desenhar();
+    dialogoReserva.close('adicionar');
+    porId('avisoReserva').textContent = 'Reserva adicionada: ' + sala.nome + ', ' + rotuloDia(nova.data) + ', ' + nova.inicio + ' – ' + nova.fim + ' — ' + nova.profissional + '. Clique em "Salvar alterações" para atualizar o sistema.';
   });
 
   return {abrir};
@@ -927,11 +1081,26 @@ function iniciarSalas() {
   var salas = carregarSalas();
   aplicarParametrosFiltros({unidade:'filtroUnidade',status:'filtroStatus'});
   var formulario = porId('formEditarSalas'), campos = formulario.elements, dialogo = porId('dialogEditarSalas');
-  ['unidade','status'].forEach(nome => { Array.from(porId(nome === 'unidade' ? 'filtroUnidade' : 'filtroStatus').options).slice(1).forEach(op => campos[nome].add(op.cloneNode(true))); });
+  Array.from(porId('filtroUnidade').options).slice(1).forEach(op => campos.unidade.add(op.cloneNode(true)));
+  // 30/11/2026 — Status, profissional e horário seguem o calendário; a edição só bloqueia ou libera a sala.
+  campos.status.add(new Option('Conforme o calendário', 'Disponível'));
+  campos.status.add(new Option('Indisponível (bloqueada)', 'Indisponível'));
   // 16/11/2026 — Identifica a sala escolhida no formulário de edição.
   function selecionada() { return salas.find(s => s.id === campos.sala.value); }
+  // 30/11/2026 — Mostra o que o calendário define para a sala ou libera a observação de uma sala Indisponível.
+  function ajustarCamposPorStatus() {
+    var sala = selecionada(), bloqueada = campos.status.value === 'Indisponível';
+    var peloCalendario = sala ? situacaoPelaAgenda(Object.assign({}, sala, {status: 'Disponível'})) : {};
+    campos.profissional.value = bloqueada ? '' : (peloCalendario.profissional || 'Sem profissional');
+    campos.horario.value = bloqueada ? (sala && sala.status === 'Indisponível' ? sala.horario : '') : (peloCalendario.horario || '');
+    campos.horario.disabled = !bloqueada;
+    campos.horario.placeholder = bloqueada ? 'Ex.: Manutenção' : '';
+    formulario.querySelector('[data-rotulo-horario]').textContent = bloqueada ? 'Observação' : 'Horário';
+  }
   // 16/11/2026 — Carrega status, profissional e horário da sala escolhida e limpa os erros.
-  function preencherDados() { var sala = selecionada(); ['status','profissional','horario'].forEach(k => campos[k].value = sala ? sala[k] : ''); mostrarErro('erroEditarSalas', ''); }
+  function preencherDados() { var sala = selecionada(); campos.status.value = sala && sala.status === 'Indisponível' ? 'Indisponível' : 'Disponível'; ajustarCamposPorStatus(); mostrarErro('erroEditarSalas', ''); }
+  // 30/11/2026 — Recalcula as salas (edições + calendário salvo) e redesenha os cards da página.
+  function recarregarSalas() { carregarSalas().forEach((nova, i) => Object.assign(salas[i], nova)); atualizar(); }
   // 16/11/2026 — Lista em "Nome da sala" apenas as salas da unidade escolhida, mantendo a sala atual quando possível.
   function listarSalasDaUnidade() {
     var atual = campos.sala.value, lista = ordenarLista(salas.filter(s => s.unidade === campos.unidade.value), 'nome', {nome:'nome'});
@@ -980,26 +1149,32 @@ function iniciarSalas() {
     porId('contadorResultados').textContent = textoContagem(lista.length, salas.length, 'salas');
   }
   // 23/11/2026 — Calendário semanal das salas (botão no topo da página).
-  var calendario = iniciarCalendarioSalas(salas);
+  // 30/11/2026 — Ao salvar o calendário, os cards são recalculados com as novas reservas.
+  var calendario = iniciarCalendarioSalas(salas, recarregarSalas);
   porId('btnCalendarioSalas').addEventListener('click', evento => calendario.abrir(evento.currentTarget));
   porId('btnEditarSalas').addEventListener('click', evento => { preencher(); abrirDialogo(dialogo, evento.currentTarget); });
   campos.unidade.addEventListener('change', listarSalasDaUnidade);
   campos.sala.addEventListener('change', preencherDados);
+  campos.status.addEventListener('change', ajustarCamposPorStatus);
   porId('btnCancelarEdicaoSala').addEventListener('click', () => dialogo.close('cancelar'));
   formulario.addEventListener('submit', evento => {
     evento.preventDefault();
     var sala = selecionada();
     if (!sala) { mostrarErro('erroEditarSalas', 'Escolha uma sala da unidade selecionada.'); return; }
     // 16/11/2026 — Nome e unidade não são editados aqui; são mantidos para preservar o registro da sala.
-    var alteracoes = {nome: sala.nome, unidade: sala.unidade, _versaoNomes: 1};
-    ['status','profissional','horario'].forEach(k => alteracoes[k] = campos[k].value.trim());
+    // 30/11/2026 — Só a sala Indisponível guarda observação; nas demais, profissional e horário vêm do calendário.
+    var bloqueada = campos.status.value === 'Indisponível';
+    var alteracoes = {nome: sala.nome, unidade: sala.unidade, _versaoNomes: 1, status: bloqueada ? 'Indisponível' : 'Disponível', profissional: '', horario: bloqueada ? campos.horario.value.trim() : ''};
     try { localStorage.setItem('attento.sala.' + sala.id, JSON.stringify(alteracoes)); }
     catch { mostrarErro('erroEditarSalas', 'Não foi possível salvar. Verifique se o navegador permite o armazenamento local e tente novamente.'); return; }
-    Object.assign(sala, alteracoes);
-    atualizar(); dialogo.close(); notificar('Sala atualizada.');
+    recarregarSalas(); dialogo.close(); notificar('Sala atualizada.');
   });
   escutarFiltros(['campoBusca','filtroUnidade','filtroStatus','ordenacao'], atualizar);
   porId('btnLimparFiltros').addEventListener('click', () => {porId('campoBusca').value='';porId('filtroUnidade').value='todas';porId('filtroStatus').value='todos';porId('ordenacao').value='nome';atualizar();});
+  // 30/11/2026 — Mantém os cards em dia com o relógio (início e fim das reservas) e com outras abas.
+  setInterval(() => { if (!document.hidden) recarregarSalas(); }, 60000);
+  window.addEventListener('storage', recarregarSalas);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) recarregarSalas(); });
   atualizar();
 }
 
@@ -1362,4 +1537,4 @@ if (typeof document !== 'undefined') {
 }
 
 // 16/11/2026 — Disponibiliza a lógica para testes locais sem exigir o navegador.
-if (typeof module !== 'undefined' && module.exports) module.exports={hojeISO,paraISO,dataBR,statusPagamento,filtrarPeriodo,ordenarLista,normalizar,carregarSalas,criarDadosConveniencia,registrarConsumo,excluirProduto,excluirConsumo,iniciarPortal,obterPagamentos,carregarConveniencia,salvarConveniencia,resumirOperacao,aplicarParametrosFiltros,validarPerfil,carregarUsuario,iniciaisUsuario,carregarTema,salvarConfiguracoes,restaurarDados,gerarTextoChamado,inicioDaSemana,reservasDaSemana,validarReserva,iniciaisProfissional,corProfissional};
+if (typeof module !== 'undefined' && module.exports) module.exports={hojeISO,paraISO,dataBR,statusPagamento,filtrarPeriodo,ordenarLista,normalizar,carregarSalas,criarDadosConveniencia,registrarConsumo,excluirProduto,excluirConsumo,iniciarPortal,obterPagamentos,carregarConveniencia,salvarConveniencia,resumirOperacao,aplicarParametrosFiltros,validarPerfil,carregarUsuario,iniciaisUsuario,carregarTema,salvarConfiguracoes,restaurarDados,gerarTextoChamado,inicioDaSemana,reservasDaSemana,validarReserva,iniciaisProfissional,corProfissional,listarProfissionais,nomeSemTitulo,situacaoPelaAgenda};

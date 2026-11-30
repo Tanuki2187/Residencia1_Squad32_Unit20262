@@ -111,14 +111,17 @@
         <select name="status" required></select>
       </label>
 
+      <!-- 30/11/2026 - Profissional e horário vêm das reservas salvas no calendário; só a observação de uma sala Indisponível é digitada. -->
+      <p class="ajuda-edicao-sala">Profissional e horário são atualizados pelas reservas salvas no calendário. Escolha “Indisponível” para bloquear a sala (por exemplo, em manutenção).</p>
+
       <label>
         Profissional
-        <input type="text" name="profissional">
+        <input type="text" name="profissional" disabled>
       </label>
 
       <label>
-        Horário
-        <input type="text" name="horario">
+        <span data-rotulo-horario>Horário</span>
+        <input type="text" name="horario" maxlength="80" disabled>
       </label>
 
       <p id="erroEditarSalas" role="alert" hidden></p>
@@ -160,6 +163,8 @@
     </div>
 
     <p id="resumoCalendario" class="calendario-resumo" role="status"></p>
+    <!-- 30/11/2026 - A reserva agora é feita clicando no quadrado da sala no dia desejado. -->
+    <p class="calendario-dica"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>Clique no quadrado de uma sala, no dia desejado, para reservar. Depois, clique em “Salvar alterações”.</p>
 
     <div class="calendario-rolagem" tabindex="0" aria-label="Grade semanal das salas">
       <table class="tabela-calendario" id="tabelaCalendario">
@@ -168,21 +173,51 @@
       </table>
     </div>
 
-    <form id="formReserva" class="calendario-form" novalidate>
-      <h3>Nova reserva</h3>
-      <div class="calendario-form-campos">
-        <label>Sala<select name="sala" required></select></label>
-        <label>Dia<input type="date" name="data" required></label>
-        <label>Início<input type="time" name="inicio" value="15:00" required></label>
-        <label>Fim<input type="time" name="fim" value="18:00" required></label>
-        <label class="campo-largo">Profissional<input type="text" name="profissional" list="listaProfissionais" maxlength="80" placeholder="Ex.: Dra. Mariana Costa" required></label>
-      </div>
-      <datalist id="listaProfissionais"></datalist>
-      <p id="erroReserva" class="erro-formulario" role="alert" hidden></p>
+    <!-- 30/11/2026 - As reservas adicionadas ou removidas só valem para o sistema depois de "Salvar alterações". -->
+    <div class="calendario-rodape">
+      <p id="erroCalendario" class="erro-formulario" role="alert" hidden></p>
       <p id="avisoReserva" class="calendario-aviso" role="status"></p>
+      <div class="calendario-rodape-acoes">
+        <p id="pendenciasCalendario" class="calendario-pendencias" role="status"></p>
+        <div class="modal-botoes">
+          <button type="button" class="botao-cancelar" data-fechar="dialogCalendarioSalas">Fechar</button>
+          <button type="button" class="botao-principal" id="btnSalvarCalendario" disabled>Salvar alterações</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 30/11/2026 - Aberto ao clicar em um quadrado do calendário: escolhe o profissional cadastrado e o horário. -->
+  <dialog id="dialogNovaReserva" class="modal modal-reserva" aria-labelledby="tituloNovaReserva" aria-describedby="reservaContexto">
+    <div class="modal-topo">
+      <div>
+        <h2 id="tituloNovaReserva">Nova reserva</h2>
+        <p id="reservaContexto" class="reserva-contexto"></p>
+      </div>
+      <button type="button" class="fechar-modal" data-fechar="dialogNovaReserva" aria-label="Fechar nova reserva">×</button>
+    </div>
+
+    <p id="reservaAvisoSala" class="reserva-aviso-sala" hidden>Esta sala está marcada como Indisponível.</p>
+
+    <div id="reservaOcupadosBloco" class="reserva-ocupados" hidden>
+      <h3>Já reservado neste dia</h3>
+      <ul id="reservaOcupados"></ul>
+    </div>
+
+    <form id="formReserva" novalidate>
+      <label>Profissional<select name="profissional" required autofocus></select></label>
+      <fieldset class="reserva-horario">
+        <legend>Horário</legend>
+        <div id="reservaFaixas" class="reserva-faixas" role="group" aria-label="Horários sugeridos"></div>
+        <div class="reserva-horas">
+          <label>Início<input type="time" name="inicio" required></label>
+          <label>Fim<input type="time" name="fim" required></label>
+        </div>
+      </fieldset>
+      <p id="erroReserva" class="erro-formulario" role="alert" hidden></p>
       <div class="modal-botoes">
-        <button type="button" class="botao-cancelar" data-fechar="dialogCalendarioSalas">Fechar</button>
-        <button type="submit" class="botao-principal">Adicionar reserva</button>
+        <button type="button" class="botao-cancelar" data-fechar="dialogNovaReserva">Cancelar</button>
+        <button type="submit" class="botao-principal">Adicionar</button>
       </div>
     </form>
   </dialog>
