@@ -4016,27 +4016,135 @@ dialog.modal-calendario {
   outline: 2px solid #F59E0B;
 }
 
-/* Formulário "Nova reserva" abaixo da grade. */
-.calendario-form {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #e4e7ee;
-}
-
-.calendario-form h3 {
-  font-size: 15px;
-  color: #1c2b4a;
+/* 30/11/2026 — Dica acima da grade: a reserva é feita clicando no quadrado. */
+.calendario-dica {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin-bottom: 10px;
+  font-size: 13px;
+  color: #2A68C2;
+  font-weight: 600;
 }
 
-.calendario-form-campos {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr);
+.calendario-dica svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* 30/11/2026 — Quadrado (sala × dia) clicável: abre o diálogo "Nova reserva". */
+.tabela-calendario .cal-celula {
+  cursor: pointer;
+}
+
+.tabela-calendario .cal-celula:hover {
+  background-color: #f3f7fd;
+}
+
+.cal-adicionar {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 4px 6px;
+  border: 1px dashed transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cal-celula:hover .cal-adicionar,
+.cal-adicionar:focus-visible {
+  border-color: #9DB8E3;
+  background-color: #fff;
+  color: #2A68C2;
+}
+
+/* Quadrado sem reserva: o botão ocupa a célula e troca "Livre" por "+ Reservar" ao passar o mouse. */
+.cal-adicionar-vazio {
+  margin-top: 0;
+  min-height: 44px;
+}
+
+.cal-adicionar-vazio .cal-livre {
+  padding: 0;
+}
+
+.cal-adicionar-dica {
+  display: none;
+}
+
+.cal-celula:hover .cal-adicionar-vazio .cal-livre,
+.cal-adicionar-vazio:focus-visible .cal-livre {
+  display: none;
+}
+
+.cal-celula:hover .cal-adicionar-vazio .cal-adicionar-dica,
+.cal-adicionar-vazio:focus-visible .cal-adicionar-dica {
+  display: inline;
+}
+
+.calendario-rodape {
+  margin-top: 14px;
+}
+
+/* 30/11/2026 — Rodapé do calendário: alterações pendentes à esquerda e "Salvar alterações" à direita. */
+.calendario-rodape-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
 }
 
-.modal-calendario .calendario-form-campos label {
-  margin-bottom: 0;
+.calendario-rodape-acoes .modal-botoes {
+  margin-top: 0;
+  margin-left: auto;
+}
+
+.calendario-pendencias {
+  font-size: 13px;
+  font-weight: 700;
+  color: #B45309;
+}
+
+.calendario-pendencias:empty {
+  display: none;
+}
+
+/* 30/11/2026 — Reserva adicionada e ainda não salva: borda tracejada e etiqueta "Não salva". */
+.cal-reserva-nova {
+  border-style: dashed;
+  border-left-style: solid;
+  background-color: #fffbeb;
+}
+
+.cal-reserva-tag {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: #fef3c7;
+  color: #92400e;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+/* 30/11/2026 — Texto de orientação no formulário "Editar salas". */
+.ajuda-edicao-sala {
+  margin: -4px 0 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #526176;
+}
+
+.modal input:disabled {
+  background-color: #f3f4f6;
+  color: #4b5563;
+  cursor: not-allowed;
 }
 
 .calendario-aviso {
@@ -4049,14 +4157,125 @@ dialog.modal-calendario {
   display: none;
 }
 
-@media (max-width: 900px) {
-  .calendario-form-campos {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+/* 30/11/2026 — Diálogo "Nova reserva": profissional cadastrado e horário. */
+dialog.modal-reserva {
+  width: 460px;
+}
 
-  .calendario-form-campos .campo-largo {
-    grid-column: 1 / -1;
-  }
+.modal-topo .reserva-contexto {
+  font-size: 13px;
+  color: #4b5563;
+}
+
+.reserva-aviso-sala {
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: #fef3c7;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reserva-ocupados {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border: 1px solid #e4e7ee;
+  border-radius: 10px;
+  background-color: #f8fafc;
+}
+
+.reserva-ocupados h3 {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: #4b5563;
+}
+
+.reserva-ocupados ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reserva-ocupados li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding-left: 8px;
+  border-left: 3px solid var(--cor-prof, #94a3b8);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reserva-ocupado-hora {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.reserva-horario {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reserva-horario legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: #4b5563;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.reserva-faixas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.faixa-rapida {
+  padding: 7px 12px;
+  border: 1px solid #d7dbe3;
+  border-radius: 999px;
+  background-color: #fff;
+  color: #1c2b4a;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.faixa-rapida:hover:not(:disabled) {
+  border-color: #2A68C2;
+  color: #2A68C2;
+}
+
+.faixa-rapida[aria-pressed="true"] {
+  border-color: #2A68C2;
+  background-color: #2A68C2;
+  color: #fff;
+}
+
+.faixa-rapida[aria-pressed="true"]:hover {
+  color: #fff;
+}
+
+.faixa-rapida small {
+  font-weight: 400;
+}
+
+.reserva-horas {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.modal .reserva-horas label {
+  margin-bottom: 0;
 }
 
 @media (max-width: 600px) {
@@ -4084,8 +4303,80 @@ body.dark .calendario-resumo {
   color: #AAB7C8;
 }
 
-body.dark .calendario-form {
-  border-top-color: #354255;
+body.dark .calendario-dica {
+  color: #8DB8F0;
+}
+
+body.dark .calendario-pendencias {
+  color: #fcd34d;
+}
+
+body.dark .cal-reserva.cal-reserva-nova {
+  background-color: rgba(245, 158, 11, 0.12);
+  border-color: #8a6d2b;
+  border-left-color: var(--cor-prof, #94a3b8);
+}
+
+body.dark .cal-reserva-tag {
+  background-color: rgba(245, 158, 11, 0.2);
+  color: #fcd34d;
+}
+
+body.dark .ajuda-edicao-sala {
+  color: #C2CEDD;
+}
+
+body.dark .modal input:disabled {
+  background-color: #1f2836 !important;
+  color: #AAB7C8 !important;
+}
+
+body.dark .tabela-calendario .cal-celula:hover {
+  background-color: #2a3a52;
+}
+
+body.dark .cal-adicionar {
+  color: #94a3b8;
+}
+
+body.dark .cal-celula:hover .cal-adicionar,
+body.dark .cal-adicionar:focus-visible {
+  border-color: #5B88C5;
+  background-color: #222C3A;
+  color: #8DB8F0;
+}
+
+body.dark .modal-topo .reserva-contexto,
+body.dark .reserva-ocupados h3,
+body.dark .reserva-horario legend {
+  color: #AAB7C8;
+}
+
+body.dark .reserva-aviso-sala {
+  background-color: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+}
+
+body.dark .reserva-ocupados {
+  background-color: #263449;
+  border-color: #354255;
+}
+
+body.dark .faixa-rapida {
+  background-color: #263449;
+  border-color: #46546A;
+  color: #F1F5F9;
+}
+
+body.dark .faixa-rapida:hover:not(:disabled) {
+  border-color: #8DB8F0;
+  color: #8DB8F0;
+}
+
+body.dark .faixa-rapida[aria-pressed="true"] {
+  background-color: #2A68C2;
+  border-color: #5B88C5;
+  color: #fff;
 }
 
 body.dark .cal-reserva {
@@ -4096,8 +4387,7 @@ body.dark .cal-reserva {
 
 body.dark .cal-reserva-hora,
 body.dark .cal-dia-nome,
-body.dark .cal-sala-nome,
-body.dark .calendario-form h3 {
+body.dark .cal-sala-nome {
   color: #F1F5F9;
 }
 

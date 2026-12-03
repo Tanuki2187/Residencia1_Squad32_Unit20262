@@ -2,7 +2,7 @@
 
 Projeto acadêmico de front-end desenvolvido pelo **Squad 32**, na disciplina **Residência I da Universidade Tiradentes — SE**.
 
-**Documentação atualizada em 29/11/2026.**
+**Documentação atualizada em 03/12/2026.**
 
 ## Descrição e objetivo
 
@@ -20,7 +20,7 @@ O objetivo acadêmico é demonstrar a construção de interfaces com HTML, CSS e
 | Salas | Busca, filtros por unidade e status, ordenação, contagem de resultados, detalhes e edição das salas. |
 | Financeiro | Pagamentos de exemplo, resumo de valores, situação calculada, filtros por profissional, unidade, status e vencimento, ordenação e exportação CSV dos registros exibidos. |
 | Conveniência | Cadastro, edição e exclusão de produtos; controle de estoque; registro e exclusão de consumos; filtros, ordenação e indicadores. Cada consumo guarda o preço praticado no momento do registro. |
-| Calendário semanal (Salas) | Grade de segunda a sábado por sala, filtros de unidade e faixa de horário, nova reserva com bloqueio de choque (sala ou profissional) e remoção. Reservas adicionadas ou removidas ficam no `localStorage`. |
+| Calendário semanal (Salas) | Grade de segunda a sábado por sala, filtros de unidade e faixa de horário. Clicar no quadrado (sala × dia) abre a nova reserva, com profissional escolhido entre os cadastrados, horários sugeridos e bloqueio de choque (sala ou profissional). Reservas adicionadas ou removidas só valem depois de "Salvar alterações" e ficam no `localStorage`. Os cards de Salas seguem as reservas salvas (Ocupada, Reservada ou Disponível); a edição da sala só bloqueia ou libera. |
 | Assistente Maria (chat) | Botão flutuante nas páginas internas. As respostas vêm da API do Gemini e exigem o `config.js` (veja abaixo). Responde só sobre o portal. |
 | Sidebar | Navegação com ícones, recolhimento no desktop e menu sobreposto no celular. |
 | Aparência | Temas claro e escuro, com preferência guardada no navegador quando o armazenamento estiver disponível. |
