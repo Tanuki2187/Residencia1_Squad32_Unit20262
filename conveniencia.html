@@ -95,7 +95,7 @@
           <option value="disponivel">Disponíveis</option>
           <option value="baixo">Estoque baixo</option>
           <option value="indisponivel">Sem estoque</option>
-        </select></label><label>Ordenar por<select id="ordenacao"><option value="nome">Nome: A–Z</option><option value="nome-desc">Nome: Z–A</option><option value="preco">Preço: menor primeiro</option><option value="preco-desc">Preço: maior primeiro</option><option value="estoque">Estoque: menor primeiro</option></select></label><button type="button" class="botao-secundario" id="btnLimparFiltros">Limpar filtros de produtos</button>
+        </select></label><label>Ordenar por<select id="ordenacao"><option value="nome">Nome: A–Z</option><option value="codigo">Código: crescente</option><option value="nome-desc">Nome: Z–A</option><option value="preco">Preço: menor primeiro</option><option value="preco-desc">Preço: maior primeiro</option><option value="estoque">Estoque: menor primeiro</option></select></label><button type="button" class="botao-secundario" id="btnLimparFiltros">Limpar filtros de produtos</button>
       </div>
 
       <!-- PRODUTOS -->
@@ -104,8 +104,21 @@
         <span id="contadorProdutos">0 produtos</span>
       </div>
 
-      <div class="grade-produtos" id="listaDeProdutos">
-        <!-- cards criados pelo script.js -->
+      <p class="dica-tabela">Deslize a tabela para ver todas as colunas.</p><div class="tabela-container tabela-produtos-container" role="region" aria-label="Tabela de Produtos" tabindex="0">
+        <table class="tabela-produtos">
+          <thead>
+            <tr>
+              <th scope="col" class="col-codigo">Código</th>
+              <th scope="col">Produto</th>
+              <th scope="col" class="col-numero">Valor unitário</th>
+              <th scope="col" class="col-numero">Disponível</th>
+              <th scope="col" class="col-acoes">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="listaDeProdutos">
+            <!-- linhas criadas pelo script.js -->
+          </tbody>
+        </table>
       </div>
 
       <!-- MOVIMENTAÇÕES -->
