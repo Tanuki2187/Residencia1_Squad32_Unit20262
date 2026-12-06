@@ -57,12 +57,12 @@ var profissionaisCadastrados = [
 
 // Catálogo inicial usado na Conveniência e nos indicadores do Dashboard.
 var produtosIniciais = [
-    { id: 1, nome: "Cápsula de Café",   preco: 2.00,  estoque: 38, icone: "☕" },
-    { id: 2, nome: "Cappuccino",        preco: 5.00,  estoque: 24, icone: "☕" },
-    { id: 3, nome: "Biscoito",          preco: 2.00,  estoque: 31, icone: "🍪" },
-    { id: 4, nome: "Caixa de Café",     preco: 40.00, estoque: 7,  icone: "📦" },
-    { id: 5, nome: "Barra de Proteína", preco: 6.00,  estoque: 18, icone: "🍫" },
-    { id: 6, nome: "Chocolate",         preco: 2.00,  estoque: 22, icone: "🍫" }
+    { id: 5, nome: "Cápsula de Café",   preco: 2.00,  estoque: 38 },
+    { id: 4, nome: "Cappuccino",        preco: 5.00,  estoque: 24 },
+    { id: 2, nome: "Biscoito",          preco: 2.00,  estoque: 0 },
+    { id: 3, nome: "Caixa de Café",     preco: 40.00, estoque: 4  },
+    { id: 1, nome: "Barra de Proteína", preco: 6.00,  estoque: 18 },
+    { id: 6, nome: "Chocolate",         preco: 2.00,  estoque: 22 }
   ];
 
 //Consumos de exemplo que compõem o histórico inicial da Conveniência.
@@ -1298,24 +1298,25 @@ function iniciarConveniencia() {
       var filtro=porId('filtroStatus').value;
       return normalizar(p.nome).includes(normalizar(porId('campoBusca').value)) && (filtro==='todos'||filtro==='disponivel'&&p.estoque>5||filtro==='baixo'&&p.estoque>0&&p.estoque<=5||filtro==='indisponivel'&&p.estoque===0);
     });
-    lista=ordenarLista(lista,porId('ordenacao').value,{nome:'nome',preco:'preco',estoque:'estoque'});
-    var grade=porId('listaDeProdutos');grade.replaceChildren();
+    lista=ordenarLista(lista,porId('ordenacao').value,{nome:'nome',codigo:'id',preco:'preco',estoque:'estoque'});
+    var corpo=porId('listaDeProdutos');corpo.replaceChildren();
+    // 06/12/2026 — Cada produto é uma linha da tabela: código, nome, valor, quantidade disponível e ações.
     lista.forEach(p=>{
-      var card=document.createElement('div');card.className='card-produto';
-      var status=p.estoque===0?'Sem estoque':p.estoque<=5?'Estoque baixo':'Disponível';var classe=p.estoque===0?'estoque-indisponivel':p.estoque<=5?'estoque-baixo':'estoque-disponivel';
-      card.innerHTML=`<div class="produto-imagem" aria-hidden="true">${escapar(p.icone)}</div><div class="produto-informacoes"><div class="produto-topo"><h3>${escapar(p.nome)}</h3><div class="menu-produto-container"><button type="button" class="btn-menu-produto" aria-label="Opções de ${escapar(p.nome)}" aria-expanded="false" data-foco="produto-${p.id}">⋮</button><div class="dropdown-produto"><button type="button" class="opcao-editar">Editar</button><button type="button" class="opcao-excluir">Excluir</button></div></div></div><p class="produto-preco">${formatarDinheiro(p.preco)}</p><div class="produto-estoque"><span class="${classe}">${status}</span><span class="quantidade-estoque">${p.estoque} un.</span></div><button type="button" class="botao-consumir" data-foco="consumir-${p.id}" ${p.estoque===0?'disabled':''}>Registrar consumo</button></div>`;
-      var menu=card.querySelector('.btn-menu-produto'),dropdown=card.querySelector('.dropdown-produto');
-      menu.addEventListener('click',()=>{var aberto=dropdown.classList.contains('aberto');fecharMenusProdutos();dropdown.classList.toggle('aberto',!aberto);menu.setAttribute('aria-expanded',String(!aberto));});
-      card.querySelector('.opcao-editar').addEventListener('click',()=>{
-        fecharMenusProdutos();porId('editIdProduto').value=p.id;porId('editNomeProduto').value=p.nome;porId('editPrecoProduto').value=p.preco;porId('editQuantidadeProduto').value=p.estoque;mostrarErro('erroEditarProduto','');abrirDialogo(porId('modalEditarProduto'),menu);
+      // 06/12/2026 — Estoque zerado mostra só o selo "Indisponível"; estoque baixo mantém o selo de alerta; demais mostram só a quantidade.
+      var disponivel=p.estoque===0?'<span class="selo-estoque estoque-indisponivel">Indisponível</span>':(p.estoque<=5?'<span class="selo-estoque estoque-baixo">Estoque baixo</span>':'')+`<span class="quantidade-estoque">${p.estoque} un.</span>`;
+      var linha=document.createElement('tr');
+      linha.innerHTML=`<td class="col-codigo">${String(p.id).padStart(3,'0')}</td><th scope="row" class="produto-nome">${escapar(p.nome)}</th><td class="col-numero">${formatarDinheiro(p.preco)}</td><td class="col-numero"><span class="produto-disponivel">${disponivel}</span></td><td class="col-acoes"><div class="acoes-produto"><button type="button" class="botao-consumir" data-foco="consumir-${p.id}" aria-label="Registrar consumo de ${escapar(p.nome)}" ${p.estoque===0?'disabled':''}>+ Registrar consumo</button><button type="button" class="botao-acao-produto" data-acao="editar" data-foco="produto-${p.id}" aria-label="Editar ${escapar(p.nome)}">Editar</button><button type="button" class="botao-acao-produto excluir" data-acao="excluir" data-foco="excluir-produto-${p.id}" aria-label="Excluir ${escapar(p.nome)}">Excluir</button></div></td>`;
+      var editar=linha.querySelector('[data-acao="editar"]'),excluir=linha.querySelector('[data-acao="excluir"]'),consumir=linha.querySelector('.botao-consumir');
+      editar.addEventListener('click',()=>{
+        porId('editIdProduto').value=p.id;porId('editNomeProduto').value=p.nome;porId('editPrecoProduto').value=p.preco;porId('editQuantidadeProduto').value=p.estoque;mostrarErro('erroEditarProduto','');abrirDialogo(porId('modalEditarProduto'),editar);
       });
-      card.querySelector('.opcao-excluir').addEventListener('click',async()=>{
-        fecharMenusProdutos();if (!await confirmarAcao('Excluir o produto “'+p.nome+'”? Os consumos anteriores serão preservados.',menu)) return;
+      excluir.addEventListener('click',async()=>{
+        if (!await confirmarAcao('Excluir o produto “'+p.nome+'”? Os consumos anteriores serão preservados.',excluir)) return;
         var desfazer=excluirProduto(dados,p.id);if(!desfazer)return;atualizar();notificar('Produto excluído. Você pode desfazer abaixo.');oferecerDesfazer('Produto excluído: '+p.nome,desfazer,atualizar);
       });
-      var consumir=card.querySelector('.botao-consumir');consumir.addEventListener('click',()=>abrirConsumo(p.id,consumir));grade.appendChild(card);
+      consumir.addEventListener('click',()=>abrirConsumo(p.id,consumir));corpo.appendChild(linha);
     });
-    if(!lista.length){var vazio=document.createElement('p');vazio.textContent='Nenhum produto encontrado.';grade.appendChild(vazio);}
+    if(!lista.length){var vazio=document.createElement('tr');vazio.innerHTML='<td colspan="5" class="sem-resultados">Nenhum produto encontrado.</td>';corpo.appendChild(vazio);}
     porId('contadorProdutos').textContent=textoContagem(lista.length,dados.produtos.length,'produtos');
   }
   // 16/11/2026 — Renderiza os consumos e recalcula os totais do período escolhido.
@@ -1352,7 +1353,7 @@ function iniciarConveniencia() {
   porId('formProduto').addEventListener('submit',evento=>{
     evento.preventDefault();var nome=porId('nomeProduto').value.trim(),preco=Number(porId('precoProduto').value),estoque=Number(porId('quantidadeProduto').value),erro=validarProduto(nome,preco,estoque);
     if(erro){mostrarErro('erroProduto',erro);return;}
-    dados.produtos.push({id:dados.proximoProduto++,nome,preco,estoque,icone:'▣'});atualizar();porId('modalProduto').close();notificar('Produto cadastrado.');
+    dados.produtos.push({id:dados.proximoProduto++,nome,preco,estoque});atualizar();porId('modalProduto').close();notificar('Produto cadastrado.');
   });
   porId('formEditarProduto').addEventListener('submit',evento=>{
     evento.preventDefault();var id=Number(porId('editIdProduto').value),nome=porId('editNomeProduto').value.trim(),preco=Number(porId('editPrecoProduto').value),estoque=Number(porId('editQuantidadeProduto').value),erro=validarProduto(nome,preco,estoque,id);
@@ -1370,10 +1371,6 @@ function iniciarConveniencia() {
   escutarFiltros(['dataInicio','dataFim','ordenacaoConsumos'],desenharConsumos);
   porId('btnLimparFiltros').addEventListener('click',()=>{porId('campoBusca').value='';porId('filtroStatus').value='todos';porId('ordenacao').value='nome';desenharProdutos();});
   porId('btnLimparPeriodo').addEventListener('click',()=>{porId('dataInicio').value='';porId('dataFim').value='';porId('ordenacaoConsumos').value='data-desc';desenharConsumos();});
-  // 16/11/2026 — Fecha os menus de ações e atualiza seu estado acessível.
-  function fecharMenusProdutos(){document.querySelectorAll('.dropdown-produto.aberto').forEach(d=>d.classList.remove('aberto'));document.querySelectorAll('.btn-menu-produto').forEach(b=>b.setAttribute('aria-expanded','false'));}
-  document.addEventListener('click',evento=>{if(!evento.target.closest('.menu-produto-container'))fecharMenusProdutos();});
-  document.addEventListener('keydown',evento=>{if(evento.key==='Escape'){var aberto=document.querySelector('.dropdown-produto.aberto');if(aberto){aberto.previousElementSibling.focus();fecharMenusProdutos();}}});
   atualizar();
 }
 

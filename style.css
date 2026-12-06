@@ -3167,121 +3167,230 @@ body.dark #valorPrevisto {
 /* ==========================================================
    8. CONVENIÊNCIA (página de produtos e consumo)
 ========================================================== */
-/* Grade com os cards de produto (3 por linha). */
-.grade-produtos {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
-  height: 100vh;
-  width: calc(100vw - 220px);
-  overflow-y: auto;
-  overflow-x: hidden;
+/* 06/12/2026 — Tabela do catálogo: código, produto, valor, disponível e ações. */
+.tabela-produtos-container {
+  margin-bottom: 8px;
 }
 
-/* Card de um produto: imagem à esquerda, informações à direita. */
-.card-produto {
-  background-color: white;
-  border: 1px solid #e4e7ee;
-  border-radius: 10px;
-  padding: 15px;
-  display: flex;
-  gap: 13px;
-  min-height: 145px;
+/* 06/12/2026 — Linhas com altura uniforme e alinhamento vertical centralizado. */
+.tabela-produtos td,
+.tabela-produtos th {
+  vertical-align: middle;
 }
 
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-.card-produto:hover {
-  border-color: #bdcbe3;
+/* 06/12/2026 — Separadores verticais discretos entre as colunas. */
+.tabela-produtos :is(th, td) + :is(th, td) {
+  border-left: 1px solid rgba(28, 43, 74, 0.08);
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.produto-imagem {
-  width: 70px;
-  height: 70px;
-  flex-shrink: 0;
-  border-radius: 9px;
-  background-color: #eef2fc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30px;
+/* 06/12/2026 — Separadores verticais discretos no tema escuro. */
+body.dark .tabela-produtos :is(th, td) + :is(th, td) {
+  border-left-color: rgba(229, 234, 242, 0.08) !important;
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.produto-informacoes {
-  flex: 1;
-  min-width: 0;
+/* 06/12/2026 — Destaca a linha sob o ponteiro para facilitar a leitura. */
+.tabela-produtos tbody tr:hover td,
+.tabela-produtos tbody tr:hover th {
+  background-color: #f9fafc;
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.produto-topo {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+/* 06/12/2026 — Código do produto com largura fixa e números alinhados. */
+.tabela-produtos .col-codigo {
+  width: 80px;
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.produto-topo h3 {
+/* 06/12/2026 — Código em tom secundário, com números de largura uniforme. */
+.tabela-produtos td.col-codigo {
+  color: #8a8f9c;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* 06/12/2026 — Nome do produto como cabeçalho da linha (sem o fundo cinza do thead). */
+.tabela-produtos tbody th.produto-nome {
+  background-color: transparent;
+  border-bottom: 1px solid #eef0f3;
   color: #1c2b4a;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 06/12/2026 — Valores e quantidades alinhados à direita para comparação rápida. */
+.tabela-produtos .col-numero {
+  text-align: right;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.produto-preco {
-  color: #1c2b4a;
-  font-size: 17px;
-  font-weight: bold;
-  margin-top: 7px;
+/* 06/12/2026 — Coluna de ações alinhada à direita. */
+.tabela-produtos .col-acoes {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
 }
 
-/* Linha de estoque: bolinha colorida, texto e quantidade. */
-.produto-estoque {
-  display: flex;
+/* 06/12/2026 — Cabeçalho "Ações" justificado à esquerda. */
+.tabela-produtos th.col-acoes {
+  text-align: left;
+}
+
+/* 06/12/2026 — Quantidade disponível seguida do selo de situação do estoque. */
+.produto-disponivel {
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  margin-top: 8px;
-  font-size: 11px;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.bolinha-estoque.estoque-disponivel {
-  background-color: #22a55e;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.bolinha-estoque.estoque-baixo {
-  background-color: #e08a1e;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.bolinha-estoque.estoque-indisponivel {
-  background-color: #e0413a;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
+/* 06/12/2026 — Quantidade em destaque ao lado do selo. */
 .quantidade-estoque {
-  margin-left: 4px;
+  color: #1c2b4a;
+  font-weight: 600;
 }
 
-/* Botão "Registrar consumo" do card. */
+/* 06/12/2026 — Selo de situação do estoque, no mesmo padrão do selo Pago/Pendente. */
+.selo-estoque {
+  display: inline-block;
+  min-width: 92px;
+  padding: 4px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: bold;
+  text-align: center;
+}
+
+/* 06/12/2026 — Cores do selo conforme a situação do estoque. */
+.selo-estoque.estoque-disponivel {
+  background-color: #e9f8ef;
+  color: #1b8a4d;
+}
+
+/* 06/12/2026 — Cores do selo conforme a situação do estoque. */
+.selo-estoque.estoque-baixo {
+  background-color: #fff4df;
+  color: #b4690e;
+}
+
+/* 06/12/2026 — Cores do selo conforme a situação do estoque. */
+.selo-estoque.estoque-indisponivel {
+  background-color: #fde8e8;
+  color: #c0392b;
+}
+
+/* 06/12/2026 — Agrupa os botões de ação de cada produto. */
+.acoes-produto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Botão "Registrar consumo" da linha do produto. */
 .botao-consumir {
-  width: 100%;
-  margin-top: 10px;
-  padding: 7px;
+  padding: 6px 12px;
   background: white;
   border: 1px solid #2f4f9e;
   color: #2f4f9e;
   border-radius: 7px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 /* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-.botao-consumir:hover {
+.botao-consumir:hover:not(:disabled) {
   background-color: #eef2fc;
+}
+
+/* 06/12/2026 — Botões discretos de Editar e Excluir. */
+.botao-acao-produto {
+  padding: 6px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #4b5563;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+/* 06/12/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
+.botao-acao-produto:hover {
+  background-color: #f3f4f6;
+  border-color: #e4e7ee;
+}
+
+/* 06/12/2026 — Ação de exclusão em vermelho. */
+.botao-acao-produto.excluir {
+  color: #c0392b;
+}
+
+/* 06/12/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
+.botao-acao-produto.excluir:hover {
+  background-color: #fde8e8;
+  border-color: #f5c6c6;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .tabela-produtos tbody th.produto-nome {
+  background-color: transparent !important;
+  color: #F1F5F9 !important;
+  border-color: #354255 !important;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .tabela-produtos tbody tr:hover td,
+body.dark .tabela-produtos tbody tr:hover th.produto-nome {
+  background-color: #263449 !important;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .tabela-produtos td.col-codigo {
+  color: #9AA9BC !important;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .quantidade-estoque {
+  color: #F1F5F9 !important;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .selo-estoque.estoque-disponivel {
+  background-color: rgba(34, 165, 94, 0.18);
+  color: #4ADE80;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .selo-estoque.estoque-baixo {
+  background-color: rgba(249, 115, 22, 0.18);
+  color: #FDBA74;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .selo-estoque.estoque-indisponivel {
+  background-color: rgba(231, 76, 60, 0.18);
+  color: #FCA5A5;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .botao-acao-produto {
+  color: #C2CEDD;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .botao-acao-produto:hover {
+  background-color: #304158;
+  border-color: #46546A;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .botao-acao-produto.excluir {
+  color: #f87171;
+}
+
+/* 06/12/2026 — Tema escuro da tabela de produtos. */
+body.dark .botao-acao-produto.excluir:hover {
+  background-color: rgba(231, 76, 60, 0.15);
+  border-color: rgba(231, 76, 60, 0.35);
 }
 
 /* Mensagem quando nenhum produto é encontrado. */
@@ -3317,20 +3426,6 @@ body.dark #valorPrevisto {
 }
 
 /* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-@media (max-width: 1100px) {
-  .grade-produtos {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-@media (max-width: 750px) {
-  .grade-produtos {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
 .btn-excluir {
   background: transparent;
   border: none;
@@ -3357,28 +3452,15 @@ body.dark #valorPrevisto {
   stroke-width: 2;
 }
 
-/* Imagens e áreas internas de produtos */
-body.dark .produto-imagem {
-  background-color: #263449 !important;
-}
-
 /* CONVENIÊNCIA - MELHORAR CONTRASTE NO DARK THEME */
-body.dark .card-resumo strong,
-body.dark .produto-topo h3,
-body.dark .produto-preco {
+body.dark .card-resumo strong {
   color: #F1F5F9 !important;
 }
 
 /* 16/11/2026 — Ajusta cores e contraste destes elementos no modo escuro. */
 body.dark .resumo-titulo,
-body.dark .resumo-legenda,
-body.dark .quantidade-estoque {
+body.dark .resumo-legenda {
   color: #C2CEDD !important;
-}
-
-/* 16/11/2026 — Ajusta cores e contraste destes elementos no modo escuro. */
-body.dark .produto-imagem {
-  background-color: #304158 !important;
 }
 
 /* Recebido - verde */
@@ -3391,138 +3473,11 @@ body.dark .resumo-valor.status-pendente {
   color: #F97316 !important;
 }
 
-/* ==========================================================
-   MENU DE OPÇÕES DOS PRODUTOS (3 PONTINHOS)
-========================================================== */
-.menu-produto-container {
-  position: relative;
-  flex-shrink: 0;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.btn-menu-produto {
-  background: transparent;
-  border: none;
-  color: #6b7280;
-  cursor: pointer;
-  padding: 4px;
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-.btn-menu-produto:hover {
-  background-color: #eef2fc;
-  color: #1c2b4a;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.dropdown-produto {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 4px;
-  background-color: white;
-  border: 1px solid #e4e7ee;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  z-index: 20;
-  min-width: 120px;
-  padding: 4px;
-  display: none;
-  flex-direction: column;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.dropdown-produto.aberto {
-  display: flex;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.dropdown-produto button {
-  background: transparent;
-  border: none;
-  padding: 8px 10px;
-  text-align: left;
-  font-size: 13px;
-  color: #1c2b4a;
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-.dropdown-produto button:hover {
-  background-color: #f3f4f6;
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-.dropdown-produto button.opcao-excluir {
-  color: #e74c3c;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-.dropdown-produto button.opcao-excluir:hover {
-  background-color: #fde8e8;
-}
-
-/* Ajustes para o Tema Escuro */
-body.dark .btn-menu-produto {
-  color: #AAB7C8;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-body.dark .btn-menu-produto:hover {
-  background-color: #304158;
-  color: #F1F5F9;
-}
-
-/* 16/11/2026 — Ajusta cores e contraste destes elementos no modo escuro. */
-body.dark .dropdown-produto {
-  background-color: #222C3A;
-  border-color: #354255;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
-}
-
-/* 16/11/2026 — Ajusta cores e contraste destes elementos no modo escuro. */
-body.dark .dropdown-produto button {
-  color: #E5EAF2;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-body.dark .dropdown-produto button:hover {
-  background-color: #304158;
-}
-
-/* 16/11/2026 — Ajusta cores e contraste destes elementos no modo escuro. */
-body.dark .dropdown-produto button.opcao-excluir {
-  color: #f87171;
-}
-
-/* 16/11/2026 — Realça a interação ao passar o ponteiro sobre o elemento. */
-body.dark .dropdown-produto button.opcao-excluir:hover {
-  background-color: rgba(231, 76, 60, 0.15);
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-body.has-sidebar .grade-produtos {
-  width: 100%;
-}
-
 /* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
 @media (max-width: 600px) {
   .movimentacoes-titulo {
     flex-wrap: wrap; gap: 12px;
   }
-}
-
-/* 16/11/2026 — Organiza os produtos, o estoque e os registros de consumo. */
-body.has-sidebar .grade-produtos {
-  height: auto; overflow: visible; grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
 }
 
 /* ==========================================================
